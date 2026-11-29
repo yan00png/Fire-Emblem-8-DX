@@ -13,7 +13,7 @@
 #include "platform/ps2_log.h"
 
 #define MSG_COUNT 3404
-#define MSG_MAXLEN 0x554
+#define MSG_MAXLEN 4000
 
 int gPortLang;                 /* 0 = ingles, 1 = portugues */
 int gPortLangDump;             /* 1 enquanto o dump le os textos originais */
@@ -71,8 +71,9 @@ static void PatchGlyphs(void)
 static void Parse(char *txt, int n)
 {
     int line = 0; char *p = txt, *end = txt + n;
-    sBuf = (uint8_t *)malloc((size_t)n + 16); if (!sBuf) return;
-    uint32_t used = 1;
+    /* parse no proprio buffer de leitura: a saida nunca ultrapassa a posicao de leitura */
+    sBuf = (uint8_t *)txt;
+    uint32_t used = 0;
     while (p < end)
     {
         char *e = p; while (e < end && *e != '\n') e++;
@@ -100,18 +101,19 @@ static void Parse(char *txt, int n)
         }
         p = nx;
     }
+    { void *r = realloc(sBuf, used + 16); if (r) sBuf = (uint8_t *)r; else sBuf = (uint8_t *)txt; }   /* encolhe (offsets sao relativos) */
 }
 
 void PortLangInit(void)
 {
-    enum { MAXF = 1 << 20 };
-    char *txt = (char *)malloc(MAXF);
+    int MAXF = 4 << 20;
+    char *txt = 0;
+    while (MAXF >= (1 << 20) && !(txt = (char *)malloc((size_t)MAXF))) MAXF >>= 1;
     PatchGlyphs();
     if (!txt) return;
     int n = Ps2Cfg_Read("fe8_ptbr.txt", txt, MAXF - 1);
     if (n > 0) { Parse(txt, n); sLoaded = sCount > 0; Ps2Log("ptbr: %d mensagens", sCount); }
-    else Ps2Log("ptbr: save/fe8_ptbr.txt nao encontrado");
-    free(txt);
+    else { Ps2Log("ptbr: save/fe8_ptbr.txt nao encontrado"); free(txt); }   /* com traducao o buffer vira sBuf */
 }
 
 /* ---- dump dos textos originais ---- */
