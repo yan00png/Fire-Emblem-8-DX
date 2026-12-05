@@ -300,6 +300,7 @@ int main(int argc, char **argv)
     // 3) o jogo (decomp): AgbMain nunca retorna; cada VBlankIntrWait roda o handler de VBlank e apresenta o quadro
     Ps2Pad_Init();
     Ps2Save_Init(path);
+    Ps2Rom_PostInit();
     { extern void Ps2Crash_Init(void); Ps2Crash_Init(); }
     { extern int Ps2Audio_Init(void), Ps2Audio_LoadSoundData(const char *); if (Ps2Audio_Init()) Ps2Audio_LoadSoundData(path); }
     MenuLoadingEnd();

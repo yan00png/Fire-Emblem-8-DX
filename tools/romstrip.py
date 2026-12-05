@@ -54,16 +54,68 @@ out = []
 for d, ro, l in runs:
     if out and out[-1][0] + out[-1][2] == d and out[-1][1] + out[-1][2] == ro: out[-1] = (out[-1][0], out[-1][1], out[-1][2] + l)
     else: out.append((d, ro, l))
-# gRomMap
+# --- carga sob demanda: blobs LZ77 (0x10) inteiros e validos ficam fora do boot; so o cabecalho de 4 bytes fica no ELF ---
+import os
+def lzlen(o, lim):
+    if rom[o] != 0x10: return 0
+    size = rom[o + 1] | rom[o + 2] << 8 | rom[o + 3] << 16
+    if size == 0 or size > 0x40000: return 0
+    p, outn = o + 4, 0
+    while outn < size:
+        if p >= lim: return 0
+        fl = rom[p]; p += 1
+        for _ in range(8):
+            if outn >= size: break
+            if fl & 0x80:
+                if p + 1 >= lim: return 0
+                b1, b2 = rom[p], rom[p + 1]; p += 2
+                if (((b1 & 15) << 8 | b2) + 1) > outn: return 0
+                outn += (b1 >> 4) + 3
+            else:
+                if p >= lim: return 0
+                p += 1; outn += 1
+            fl = (fl << 1) & 0xff
+    return p - o
+LAZY_MIN = 128
+lazy = []
+if not os.environ.get('FE8_NOLAZY'):
+    for d, ro, l in out:
+        k, end = ro, ro + l
+        while k < end - 8:
+            if rom[k] == 0x10 and (d + k - ro) % 4 == 0:
+                c = lzlen(k, end)
+                if c >= LAZY_MIN:
+                    c = (c + 3) & ~3
+                    if k + c <= end:
+                        lazy.append((d + k - ro, k, c)); k += c; continue
+            k += 4
+lazy.sort()
+pieces = []
+for d, ro, l in sorted(out):
+    cur, e = d, d + l
+    for bd, br, bl in lazy:
+        if bd >= d and bd + bl <= e:
+            if bd > cur: pieces.append((cur, ro + cur - d, bd - cur))
+            cur = bd + bl
+    if cur < e: pieces.append((cur, ro + cur - d, e - cur))
+pieces.sort(key=lambda r: r[1])
+print('sob demanda:', len(lazy), 'blobs', sum(b[2] - 4 for b in lazy), 'bytes; boot:', len(pieces), 'trechos', sum(p[2] for p in pieces), 'bytes')
+# gRomMap / gRomLazy
 sym = subprocess.check_output(['mips64r5900el-ps2-elf-nm', elf_p], text=True)
-addr = int(re.search(r'^([0-9a-f]+) \w gRomMap$', sym, re.M).group(1), 16)
-to = v2o(addr); assert elf[to:to + 8] == b'FE8RMAP1', 'tabela gRomMap nao encontrada'
-assert len(out) <= 4096, len(out)
+def table(name, magic):
+    a = int(re.search(r'^([0-9a-f]+) \w %s$' % name, sym, re.M).group(1), 16)
+    t = v2o(a); assert elf[t:t + 8] == magic, 'tabela %s nao encontrada' % name
+    return t
+to = table('gRomMap', b'FE8RMAP1'); tl = table('gRomLazy', b'FE8LAZY1')
+assert len(pieces) <= 4096 and len(lazy) <= 8192, (len(pieces), len(lazy))
 total = 0
-for d, ro, l in out:
-    o = v2o(d)
-    elf[o:o + l] = bytes(l); total += l
-struct.pack_into('<II', elf, to + 8, len(out), 0)
-for k, (d, ro, l) in enumerate(out): struct.pack_into('<III', elf, to + 16 + k * 12, d, ro, l)
+for d, ro, l in pieces:
+    o = v2o(d); elf[o:o + l] = bytes(l); total += l
+for bd, br, bl in lazy:
+    o = v2o(bd); elf[o + 4:o + bl] = bytes(bl - 4); total += bl - 4
+struct.pack_into('<II', elf, to + 8, len(pieces), 0)
+for k, (d, ro, l) in enumerate(pieces): struct.pack_into('<III', elf, to + 16 + k * 12, d, ro, l)
+struct.pack_into('<II', elf, tl + 8, len(lazy), 0)
+for k, (d, ro, l) in enumerate(lazy): struct.pack_into('<III', elf, tl + 16 + k * 12, d, ro, l)
 open(out_p, 'wb').write(elf)
-print('trechos:', len(out), 'bytes removidos:', total)
+print('bytes removidos do ELF:', total)

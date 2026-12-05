@@ -48,3 +48,11 @@ decompilação **FireEmblemUniverse/fireemblem8u**, **ps2dev/ps2sdk/gsKit** e m�
 
 ## Licença
 MIT (veja `LICENSE`) para o código deste repositório. A decomp e a ROM têm seus próprios termos.
+
+## Carregamento por partes (v44+)
+
+No boot o jogo le da `fe8.gba` apenas ~2,8 MB (tabelas, textos, codigo de dados) e o audio. Os ~5,3 MB de blobs LZ77
+(graficos, mapas de tiles, retratos) ficam fora da RAM ate a primeira vez que o jogo os descomprime (ganchos em
+`LZ77UnCompWram`, `CpuSet`, `CpuFastSet` e DMA; `tools/romstrip.py` gera a tabela `gRomLazy`). A verificacao SHA-1 completa
+roda uma vez; depois uma impressao digital (`save/rom_ok.txt`) basta. Para forcar o carregamento completo no boot,
+crie um arquivo vazio `save/eager.flag`.

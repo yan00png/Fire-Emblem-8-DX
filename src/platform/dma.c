@@ -1,5 +1,6 @@
 #include "dma.h"
 #include <string.h>
+#include "ps2_romrun.h"
 
 #define DMA_ENABLE   0x8000
 #define DMA_REPEAT   0x0200
@@ -13,6 +14,7 @@ static uint8_t sHBlankOn[4];
 
 static void RunDma(const void *src, void *dst, uint16_t count, uint16_t ctrl, int ch)
 {
+    Ps2Rom_Ensure(src);
     uint32_t n = count ? count : (ch == 3 ? 0x10000 : 0x4000);
     int w = (ctrl & DMA_32BIT) ? 4 : 2;
     int sfix = (ctrl & DMA_SRC_FIX) != 0;

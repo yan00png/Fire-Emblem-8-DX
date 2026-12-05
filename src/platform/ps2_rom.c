@@ -4,6 +4,7 @@
 #include <malloc.h>
 #include <string.h>
 #include <unistd.h>
+#include <sys/stat.h>
 #include "ps2_common.h"
 #include "ps2_log.h"
 #include "ps2_rom.h"
@@ -71,9 +72,45 @@ static void sha1_final(Sha1 *c, char *out) {
 /* progresso da tela de carregamento (definido no main_ps2.c; ausente em builds sem o jogo) */
 void Fe8LoadProgress(const char *msg, int pct) __attribute__((weak));
 
+// Impressao digital barata da ROM: SHA-1 de 32 trechos de 8 KB espalhados + tamanho. Depois de uma verificacao
+// completa bem-sucedida ela vai para save/rom_ok.txt; nos boots seguintes basta conferir isso (256 KB em vez de 16 MB).
+static int Fingerprint(FILE *f, char *hex) {
+  static uint8_t b[8192];
+  if (fseek(f, 0, SEEK_END) != 0) return 0;
+  long size = ftell(f);
+  if (size != (long)PS2_ROM_SIZE) return 0;
+  Sha1 c; sha1_init(&c);
+  for (int i = 0; i < 32; i++) {
+    long off = (long)i * (size / 32) + 4096;
+    if (fseek(f, off, SEEK_SET) != 0 || fread(b, 1, sizeof b, f) != sizeof b) return 0;
+    sha1_update(&c, b, sizeof b);
+  }
+  sha1_final(&c, hex);
+  return 1;
+}
+static int FpPath(const char *rom, char *out, size_t n) {
+  char base[128];
+  if (!ps2_dir_of(rom, base, sizeof base) || ps2_is_cdrom(base)) return 0;
+  snprintf(out, n, "%ssave/rom_ok.txt", base);
+  return 1;
+}
+
 void Ps2Rom_Validate(const char *path) {
   FILE *f = fopen(path, "rb");
   if (!f) Ps2Fatal("Nao consegui abrir a ROM:", path, NULL, NULL);
+  char fp[41] = {0}, fpath[200], saved[48] = {0};
+  int haveFp = Fingerprint(f, fp), canSave = FpPath(path, fpath, sizeof fpath);
+  if (haveFp && canSave) {
+    FILE *g = fopen(fpath, "rb");
+    if (g) { size_t k = fread(saved, 1, 40, g); fclose(g); saved[k] = 0; }
+    if (strncmp(saved, fp, 40) == 0) {
+      fclose(f);
+      Ps2Log("ROM: impressao digital confere (verificacao rapida)");
+      if (Fe8LoadProgress) Fe8LoadProgress("VERIFICANDO A ROM", 45);
+      return;
+    }
+  }
+  fseek(f, 0, SEEK_SET);
   static uint8_t chunk[262144] __attribute__((aligned(64)));
   Sha1 c; sha1_init(&c);
   long total = 0; size_t got;
@@ -88,6 +125,12 @@ void Ps2Rom_Validate(const char *path) {
     snprintf(b, sizeof b, "Tamanho: %ld bytes (esperado %u)", total, PS2_ROM_SIZE);
     snprintf(e, sizeof e, "sha1 atual: %.20s...", hex);
     Ps2Fatal("ROM nao suportada (so a USA exata).", b, e, NULL);
+  }
+  if (haveFp && canSave) {
+    char dir[200]; snprintf(dir, sizeof dir, "%s", fpath);
+    char *sl = strrchr(dir, '/'); if (sl) { *sl = 0; mkdir(dir, 0777); }
+    FILE *g = fopen(fpath, "wb");
+    if (g) { fwrite(fp, 1, 40, g); fclose(g); Ps2Log("ROM: impressao digital gravada em %s", fpath); }
   }
 }
 

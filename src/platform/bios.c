@@ -1,11 +1,13 @@
 #include "bios.h"
 #include "gba_mem.h"
+#include "ps2_romrun.h"
 #include <string.h>
 #include <math.h>
 #include <stdlib.h>
 
 void CpuSet(const void *src, void *dst, uint32_t ctrl)
 {
+    Ps2Rom_Ensure(src);
     uint32_t n = ctrl & 0x1FFFFF;
     if ((uintptr_t)src < 0x10000) {   // leitura da BIOS no GBA (lixo/zeros) -> no PS2 seria TLB miss
         int w32_ = (ctrl >> 26) & 1; uint8_t *d_ = dst; uint32_t b_ = n * (w32_ ? 4 : 2); while (b_--) *d_++ = 0; return;
@@ -27,6 +29,7 @@ void CpuSet(const void *src, void *dst, uint32_t ctrl)
 
 void CpuFastSet(const void *src, void *dst, uint32_t ctrl)
 {
+    Ps2Rom_Ensure(src);
     // Sempre 32 bits; a contagem é arredondada para múltiplos de 8 palavras.
     uint32_t n = (ctrl & 0x1FFFFF);
     n = (n + 7) & ~7u;
@@ -38,6 +41,7 @@ void CpuFastSet(const void *src, void *dst, uint32_t ctrl)
 
 int LZ77UnCompWram(const void *src, void *dst)
 {
+    Ps2Rom_Ensure(src);
     const uint8_t *s = src; uint8_t *d = dst;
     uint32_t hdr = s[0] | (s[1] << 8) | (s[2] << 16) | ((uint32_t)s[3] << 24);
     uint32_t size = hdr >> 8, out = 0;
