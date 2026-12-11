@@ -310,3 +310,17 @@ if "PortLangGet" not in _s:
 #endif
 """, 1)
     open(_p, "w").write(_s)
+
+# --- save so no fim do capitulo: os suspend-saves automaticos (inicio de fase, durante acao, fase inimiga, arena, armadilha) ficam desligados ---
+# Mantido: o comando "Suspend" escolhido pelo jogador (PlayerPhase_Suspend / WriteSuspendPlayerIdle), que e uma acao explicita.
+for p, old in [("src/bm.c", "    gActionData.suspendPointType = SUSPEND_POINT_PHASECHANGE;\n    WriteSuspendSave(SAVE_ID_SUSPEND);\n"),
+               ("src/playerphase.c", "        gActionData.suspendPointType = SUSPEND_POINT_DURINGACTION;\n        WriteSuspendSave(SAVE_ID_SUSPEND);\n"),
+               ("src/cp_decide.c", "        gActionData.suspendPointType = SUSPEND_POINT_CPPHASE;\n\n    WriteSuspendSave(SAVE_ID_SUSPEND);\n"),
+               ("src/bmbattle.c", "    gActionData.suspendPointType = SUSPEND_POINT_DURINGARENA;\n    WriteSuspendSave(SAVE_ID_SUSPEND);\n"),
+               ("src/bmtrap.c", "    gActionData.unitActionType = 1;\n\n    WriteSuspendSave(3);\n"),
+               ("src/bmarena.c", "    gActionData.suspendPointType = SUSPEND_POINT_DURINGARENA;\n    WriteSuspendSave(3);\n")]:
+    i = old.rindex("    WriteSuspendSave(") if "\n    WriteSuspendSave(" in old else old.index("WriteSuspendSave(")
+    j = old.index(";\n", i) + 2
+    call = old[i:j].lstrip(" ")
+    new = old[:i] + "#ifndef _EE /* PS2: sem suspend-save automatico */\n" + old[i:j] + "#endif\n" + old[j:]
+    sub1(p, old, new)
