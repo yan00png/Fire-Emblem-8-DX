@@ -328,3 +328,50 @@ for p, old in [("src/bm.c", "    gActionData.suspendPointType = SUSPEND_POINT_PH
 # --- Proc_End com ponteiro invalido (ClassInfoDisplay_OnEnd ao sair da demo de classes: proc->unk_3c = 0x030F0015 -> TLB miss em UnlinkProcess) ---
 sub1("src/proc.c", "    if (proc != NULL)\n    {\n        UnlinkProcess(casted);\n        DeleteProcessRecursive(casted);",
      "#ifdef _EE /* PS2: ignora ponteiro fora do vetor de procs (lixo) em vez de dar TLB miss */\n    if ((uintptr_t)proc - (uintptr_t)sProcArray >= sizeof sProcArray || ((uintptr_t)proc - (uintptr_t)sProcArray) % sizeof(struct Proc) != 0)\n        return;\n#endif\n    if (proc != NULL)\n    {\n        UnlinkProcess(casted);\n        DeleteProcessRecursive(casted);")
+
+# --- texto PT-BR que passa da largura do Text (letras cortadas): usa o original em ingles so naquele ponto, e anota o ID em save/ptbr_overflow.txt ---
+sub1("src/msg.c", "char * GetStringFromIndexInBuffer(int index, char *buffer)\n{\n#ifdef _EE\n    { const u8 *pt = PortLangGet(index);\n      if (pt) { CopyString(buffer, (const char *)pt); SetMsgTerminator(buffer); return buffer; } }\n#endif",
+"""#ifdef _EE
+#include "fontgrp.h"
+#include <string.h>
+#include <stdio.h>
+extern int gPortLang;
+extern void Ps2Cfg_Write(const char *name, const void *buf, int n);
+static struct { const char *p; int idx; } sPtRecent[8]; static int sPtRecentN;
+static int sOvfIds[400]; static int sOvfN;
+const char *PortLangFit(struct Text *text, const char *str)
+{
+    static char en[0x1000];
+    int idx = -1, i, len, limit;
+    const u8 *pt;
+    if (gPortLang != 1 || text == NULL || str == NULL) return str;
+    if (str == sMsgString.buffer1) idx = sActiveMsg;
+    else for (i = 0; i < 8; i++) if (sPtRecent[i].p == str) idx = sPtRecent[i].idx;
+    if (idx < 0 || (pt = PortLangGet(idx)) == NULL) return str;
+    if (strcmp(str, (const char *)pt) != 0) return str;      // texto ja modificado (nomes etc.): nao mexe
+    len = GetStringTextLen(str);
+    limit = text->tile_width * 8;
+    if (text->x + len <= limit) return str;
+    for (i = 0; i < sOvfN; i++) if (sOvfIds[i] == idx) break;
+    if (i == sOvfN && sOvfN < 400)
+    {
+        static char log[400 * 24]; int n = 0, k;
+        sOvfIds[sOvfN++] = idx;
+        for (k = 0; k < sOvfN; k++) n += sprintf(log + n, "%d\\n", sOvfIds[k]);
+        Ps2Cfg_Write("ptbr_overflow.txt", log, n);
+    }
+    CallARM_DecompText(gMsgTable[idx], en);
+    SetMsgTerminator(en);
+    if (text->x + GetStringTextLen(en) <= limit) return en;
+    return str;
+}
+#endif
+
+char * GetStringFromIndexInBuffer(int index, char *buffer)
+{
+#ifdef _EE
+    { const u8 *pt = PortLangGet(index);
+      if (pt) { CopyString(buffer, (const char *)pt); SetMsgTerminator(buffer); sPtRecent[sPtRecentN++ & 7].p = buffer; sPtRecent[(sPtRecentN - 1) & 7].idx = index; return buffer; } }
+#endif""")
+sub1("src/fontgrp.c", "void Text_DrawStringASCII(struct Text *text, const char *str)\n{\n",
+"void Text_DrawStringASCII(struct Text *text, const char *str)\n{\n#ifdef _EE\n    { extern const char *PortLangFit(struct Text *, const char *); str = PortLangFit(text, str); }\n#endif\n")
