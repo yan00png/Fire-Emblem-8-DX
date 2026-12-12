@@ -112,17 +112,59 @@ int Ps2Rom_Restore(const char *path)
 }
 
 // depois do Ps2Save_Init: save/eager.flag (qualquer arquivo) forca carregar tudo no boot, como nas versoes antigas
+// Carrega TODOS os blobs sob demanda no boot, em janelas grandes (poucas leituras USB em vez de milhares de leituras
+// pequenas durante o jogo: cada leitura pequena no pendrive custa dezenas de ms e causava micro-travadas ao abrir
+// tutoriais, caixas de texto e efeitos). save/lazy.flag volta ao carregamento sob demanda.
+static int CmpRom(const void *x, const void *y)
+{
+    uint32_t a = gRomLazy.run[*(const uint32_t *)x].rom, b = gRomLazy.run[*(const uint32_t *)y].rom;
+    return a < b ? -1 : a > b;
+}
+static void LoadAllLazyWindowed(void)
+{
+    static uint8_t win[131072] __attribute__((aligned(64)));
+    static uint32_t idx[ROMLAZY_MAX];
+    uint32_t n = gRomLazy.n;
+    for (uint32_t i = 0; i < n; i++) idx[i] = i;
+    qsort(idx, n, sizeof idx[0], CmpRom);
+    uint32_t i = 0, ok = 0;
+    while (i < n)
+    {
+        const struct RomRun *r = &gRomLazy.run[idx[i]];
+        uint32_t lo = r->rom, end = r->rom + r->len, j = i + 1;
+        while (j < n)
+        {
+            const struct RomRun *q = &gRomLazy.run[idx[j]];
+            if (q->rom > end + 8192 || q->rom + q->len - lo > sizeof win) break;
+            if (q->rom + q->len > end) end = q->rom + q->len;
+            j++;
+        }
+        if (end - lo <= sizeof win && ReadAt(lo, win, end - lo))
+        {
+            for (uint32_t k = i; k < j; k++)
+            {
+                const struct RomRun *q = &gRomLazy.run[idx[k]];
+                if (sLoaded[idx[k]]) continue;
+                memcpy((void *)(uintptr_t)(q->dst + 4), win + (q->rom + 4 - lo), q->len - 4);   // cabecalho ja esta no ELF
+                sLoaded[idx[k]] = 1; sLazyCount++; sLazyBytes += q->len - 4; ok++;
+            }
+        }
+        else for (uint32_t k = i; k < j; k++) { if (LoadLazy(idx[k])) ok++; }
+        i = j;
+    }
+    Ps2Log("romrun: %u/%u blobs carregados no boot (%u bytes)", ok, n, sLazyBytes);
+}
+
 void Ps2Rom_PostInit(void)
 {
     extern const char *Ps2SaveDir(void);
     const char *sd = Ps2SaveDir();
     if (!sd || !gRomLazy.n || !sRomF) return;
     char fl[200]; snprintf(fl, sizeof fl, "%s/eager.flag", sd);
+    snprintf(fl, sizeof fl, "%s/lazy.flag", sd);
     FILE *ff = fopen(fl, "rb");
-    if (!ff) return;
-    fclose(ff);
-    for (uint32_t i = 0; i < gRomLazy.n; i++) LoadLazy(i);
-    Ps2Log("romrun: eager.flag: %u blobs carregados", (unsigned)gRomLazy.n);
+    if (ff) { fclose(ff); return; }          // lazy.flag: mantem o carregamento sob demanda
+    LoadAllLazyWindowed();
 }
 
 void Ps2Rom_LazyStats(unsigned *count, unsigned *bytes) { *count = sLazyCount; *bytes = sLazyBytes; }
