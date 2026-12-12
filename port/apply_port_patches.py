@@ -339,11 +339,12 @@ extern int gPortLang;
 extern void Ps2Cfg_Write(const char *name, const void *buf, int n);
 static struct { const char *p; int idx; } sPtRecent[8]; static int sPtRecentN;
 static int sOvfIds[400]; static int sOvfN;
-const char *PortLangFit(struct Text *text, const char *str)
+const char *PortLangFit(struct Text *text, const char *str, int *over)
 {
     static char en[0x1000];
     int idx = -1, i, len, limit;
     const u8 *pt;
+    *over = 0;
     if (gPortLang != 1 || text == NULL || str == NULL) return str;
     if (str == sMsgString.buffer1) idx = sActiveMsg;
     else for (i = 0; i < 8; i++) if (sPtRecent[i].p == str) idx = sPtRecent[i].idx;
@@ -360,6 +361,8 @@ const char *PortLangFit(struct Text *text, const char *str)
         for (k = 0; k < sOvfN; k++) n += sprintf(log + n, "%d\\n", sOvfIds[k]);
         Ps2Cfg_Write("ptbr_overflow.txt", log, n);
     }
+    { int n = 0; const char *q = str; while (*q && *q != 1) { n++; q++; }
+      if ((len - (limit - text->x)) * 4 <= n * 3) { *over = len - (limit - text->x); return str; } }   // comprime o espacamento (ate ~0,75 px por letra)
     CallARM_DecompText(gMsgTable[idx], en);
     SetMsgTerminator(en);
     if (text->x + GetStringTextLen(en) <= limit) return en;
@@ -374,4 +377,4 @@ char * GetStringFromIndexInBuffer(int index, char *buffer)
       if (pt) { CopyString(buffer, (const char *)pt); SetMsgTerminator(buffer); sPtRecent[sPtRecentN++ & 7].p = buffer; sPtRecent[(sPtRecentN - 1) & 7].idx = index; return buffer; } }
 #endif""")
 sub1("src/fontgrp.c", "void Text_DrawStringASCII(struct Text *text, const char *str)\n{\n",
-"void Text_DrawStringASCII(struct Text *text, const char *str)\n{\n#ifdef _EE\n    { extern const char *PortLangFit(struct Text *, const char *); str = PortLangFit(text, str); }\n#endif\n")
+"void Text_DrawStringASCII(struct Text *text, const char *str)\n{\n#ifdef _EE\n    { extern const char *PortLangFit(struct Text *, const char *, int *); int over, n = 0; str = PortLangFit(text, str, &over);\n      if (over > 0)\n      {\n          const char *q = str; int acc = 0; while (*q && *q != CHAR_NEWLINE) { n++; q++; }\n          while (*str != 0 && *str != CHAR_NEWLINE)\n          {\n              struct Glyph *g = gActiveFont->glyphs[(u8)*str++];\n              if (g == NULL) g = gActiveFont->glyphs['?'];\n              gActiveFont->drawGlyph(text, g);\n              acc += over;\n              if (acc >= n) { acc -= n; if (text->x > 0) text->x--; }\n          }\n          return;\n      } }\n#endif\n")
