@@ -324,3 +324,7 @@ for p, old in [("src/bm.c", "    gActionData.suspendPointType = SUSPEND_POINT_PH
     call = old[i:j].lstrip(" ")
     new = old[:i] + "#ifndef _EE /* PS2: sem suspend-save automatico */\n" + old[i:j] + "#endif\n" + old[j:]
     sub1(p, old, new)
+
+# --- Proc_End com ponteiro invalido (ClassInfoDisplay_OnEnd ao sair da demo de classes: proc->unk_3c = 0x030F0015 -> TLB miss em UnlinkProcess) ---
+sub1("src/proc.c", "    if (proc != NULL)\n    {\n        UnlinkProcess(casted);\n        DeleteProcessRecursive(casted);",
+     "#ifdef _EE /* PS2: ignora ponteiro fora do vetor de procs (lixo) em vez de dar TLB miss */\n    if ((uintptr_t)proc - (uintptr_t)sProcArray >= sizeof sProcArray || ((uintptr_t)proc - (uintptr_t)sProcArray) % sizeof(struct Proc) != 0)\n        return;\n#endif\n    if (proc != NULL)\n    {\n        UnlinkProcess(casted);\n        DeleteProcessRecursive(casted);")
