@@ -386,3 +386,10 @@ if "PTBR_FIT2" not in _m:
     _i = _m.index("const char *PortLangFit(")
     _j = _m.index("#endif\n\nchar * GetStringFromIndexInBuffer")
     wr("src/msg.c", _m[:_i] + open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "ptbr_fit.inc")).read() + _m[_j:])
+
+# --- EkrsubAnimeEmulator: o tipo da instrucao so vale se o bit 31 estiver ligado. No GBA o endereco do sprite (0x08xxxxxx) nunca
+# virava STOP/WAIT por acaso; no PS2 (enderecos < 0x02000000) virava, e o "+N", a seta, o MISS etc. paravam/sumiam ---
+sub1("src/banim-efxutils.c", "if (ANIM_INS_TYPE_STOP == ANINS_GET_TYPE(inst))\n        {\n            switch (proc->type) {",
+     "if (ANINS_IS_NOT_FORCESPRITE(inst) && ANIM_INS_TYPE_STOP == ANINS_GET_TYPE(inst))\n        {\n            switch (proc->type) {")
+sub1("src/banim-efxutils.c", "else if (ANIM_INS_TYPE_WAIT == ANINS_GET_TYPE(inst))\n        {\n            proc->timer = inst;",
+     "else if (ANINS_IS_NOT_FORCESPRITE(inst) && ANIM_INS_TYPE_WAIT == ANINS_GET_TYPE(inst))\n        {\n            proc->timer = inst;")
