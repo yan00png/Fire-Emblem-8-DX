@@ -415,3 +415,25 @@ sub1("src/opinfo.c", "        Decompress((gUnknown_08A2F2C0[*str] != NULL) ? gUn
 #else
         Decompress((gUnknown_08A2F2C0[*str] != NULL) ? gUnknown_08A2F2C0[*str] : gUnknown_08A2F2C0['X'], gGenericBuffer);
 #endif""")
+
+# --- demo das classes (PS2 real): o sprite parado perdia partes porque a folha de sprites so era enviada uma vez (quando muda).
+# Se esse envio se perder, nunca era refeito. Reenvia a folha atual a cada 32 quadros ---
+sub1("src/banim-ekrmainmini.c", "    EkrMainMini_ExecCommands(desc, desc->anim1);\n    EkrMainMini_ExecCommands(desc, desc->anim2);\n\n    return;",
+"""    EkrMainMini_ExecCommands(desc, desc->anim1);
+    EkrMainMini_ExecCommands(desc, desc->anim2);
+
+#ifdef _EE
+    if ((GetGameClock() & 31) == 7)
+    {
+        struct Anim * a;
+        for (a = desc->anim1; a != NULL; a = (a == desc->anim1) ? desc->anim2 : NULL)
+        {
+            if (a->pImgSheet != NULL && a->pImgSheetBuf != NULL && GetAISLayerId(a) == 0)
+            {
+                RegisterAISSheetGraphics(a);
+                desc->img_sheet = a->pImgSheet;
+            }
+        }
+    }
+#endif
+    return;""")
