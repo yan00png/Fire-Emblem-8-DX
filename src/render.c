@@ -511,7 +511,7 @@ static void DrawObjs(int prio, int oneD)
             int hf = (a1 >> 12) & 1, vf = (a1 >> 13) & 1;
             /* bilinear: cada linha de 8 px e um quad com o clamp da propria linha, entao a emenda entre linhas nao mistura os
              * texels vizinhos (listra visivel na Samus). Sprites de 2+ linhas de tiles vao numa textura continua e saem em 1 quad. */
-            if (hT > 1 && BeFilterLinear() && BeScratchOk() && sScratch < MAX_SCRATCH)
+            if (0 && hT > 1 && BeFilterLinear() && BeScratchOk() && sScratch < MAX_SCRATCH) /* v56: teste, sprites de varias linhas pelo atlas */
             {
                 static uint8_t sbuf[64 * 64];
                 int wPx = wT * 8, hPx = hT * 8;
