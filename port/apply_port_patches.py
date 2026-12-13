@@ -378,3 +378,11 @@ char * GetStringFromIndexInBuffer(int index, char *buffer)
 #endif""")
 sub1("src/fontgrp.c", "void Text_DrawStringASCII(struct Text *text, const char *str)\n{\n",
 "void Text_DrawStringASCII(struct Text *text, const char *str)\n{\n#ifdef _EE\n    { extern const char *PortLangFit(struct Text *, const char *, int *); int over, n = 0; str = PortLangFit(text, str, &over);\n      if (over > 0)\n      {\n          const char *q = str; int acc = 0; while (*q && *q != CHAR_NEWLINE) { n++; q++; }\n          while (*str != 0 && *str != CHAR_NEWLINE)\n          {\n              struct Glyph *g = gActiveFont->glyphs[(u8)*str++];\n              if (g == NULL) g = gActiveFont->glyphs['?'];\n              gActiveFont->drawGlyph(text, g);\n              acc += over;\n              if (acc >= n) { acc -= n; if (text->x > 0) text->x--; }\n          }\n          return;\n      } }\n#endif\n")
+
+# --- PTBR_FIT2: reencaixe das linhas (troca ' ' <-> quebra) e ingles so quando nao couber; sem compressao de espacamento ---
+import re as _re
+_m = rd("src/msg.c")
+if "PTBR_FIT2" not in _m:
+    _i = _m.index("const char *PortLangFit(")
+    _j = _m.index("#endif\n\nchar * GetStringFromIndexInBuffer")
+    wr("src/msg.c", _m[:_i] + open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "ptbr_fit.inc")).read() + _m[_j:])
