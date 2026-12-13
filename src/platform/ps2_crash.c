@@ -22,6 +22,9 @@ static volatile uint32_t sBeat;          /* incrementado a cada quadro (PortFram
 static volatile uint32_t sLastBeat, sStall, sHangEpc, sHangRa;
 static volatile uint32_t sVbl;
 static volatile uint32_t sFixN, sFixPc[8], sFixAddr[8];
+#define FIXLOG_N 64
+static volatile struct { uint32_t pc, addr, cnt, kind; } sFixLog[FIXLOG_N];
+static volatile uint32_t sFixLogN, sFixLogSaved;
 static volatile int sExc;   /* a tela de crash esta (ou vai estar) na TV: a thread de travamento nao pode escrever por cima */
 static int sMainTid = -1;
 static volatile int sHang, sHangSema = -1, sVbId = -1;
@@ -169,6 +172,11 @@ static int TryFixup(struct st_EE_RegFrame *r, int nullPage)
     }
     if (!EmuMem(r, *(volatile uint32_t *)(uintptr_t)slot, nullPage)) return 0;
     r->epc = next;
+    {
+        uint32_t i, n = sFixLogN;
+        for (i = 0; i < n; i++) if (sFixLog[i].pc == slot && (sFixLog[i].addr >> 12) == (r->badvaddr >> 12)) { sFixLog[i].cnt++; break; }
+        if (i == n && n < FIXLOG_N) { sFixLog[n].pc = slot; sFixLog[n].addr = r->badvaddr; sFixLog[n].cnt = 1; sFixLog[n].kind = nullPage; sFixLogN = n + 1; }
+    }
     uint32_t k = sFixN++;
     if (k < 8) { sFixPc[k] = slot; sFixAddr[k] = r->badvaddr; }
     return 1;
@@ -364,3 +372,18 @@ void CrashInit(void)
 }
 
 void Ps2Crash_Init(void) { CrashInit(); }
+
+/* chamado do loop normal (fora da excecao): grava save/fixups.txt com os acessos invalidos tratados (pc, endereco, vezes) */
+void Ps2Crash_FlushFixLog(void)
+{
+    extern void Ps2Cfg_Write(const char *, const void *, int);
+    extern int snprintf(char *, unsigned, const char *, ...);
+    static char buf[FIXLOG_N * 40 + 64];
+    uint32_t n = sFixLogN, tot = sFixN;
+    if (tot == sFixLogSaved) return;
+    sFixLogSaved = tot;
+    int l = snprintf(buf, sizeof buf, "total=%u\n", (unsigned)tot);
+    for (uint32_t i = 0; i < n && l < (int)sizeof buf - 40; i++)
+        l += snprintf(buf + l, sizeof buf - l, "pc=%08X addr=%08X n=%u %s\n", (unsigned)sFixLog[i].pc, (unsigned)sFixLog[i].addr, (unsigned)sFixLog[i].cnt, sFixLog[i].kind ? "tlb" : "align");
+    Ps2Cfg_Write("fixups.txt", buf, l);
+}

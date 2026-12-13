@@ -132,6 +132,7 @@ static void PortFrame(void)
     if (h && (ie & 1) && (ime & 1)) h();
     struct LcdState lcd; LcdDecode(&lcd);
     sFrameNo++;
+    if ((sFrameNo % 300) == 150) { extern void Ps2Crash_FlushFixLog(void); Ps2Crash_FlushFixLog(); }
 #ifdef FE8_GAME
     if (sFrameNo == 180)      /* dump dos textos originais: crie save/dump_msgs.flag e inicie o jogo */
     {
