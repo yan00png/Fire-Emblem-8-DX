@@ -437,3 +437,11 @@ sub1("src/banim-ekrmainmini.c", "    EkrMainMini_ExecCommands(desc, desc->anim1)
     }
 #endif
     return;""")
+
+# --- v57 diagnostico: registra crc das folhas de sprites da demo (save/sheets.txt) ---
+sub1("src/banim-ekrmain.c", "    LZ77UnCompWram(anim->pImgSheet, anim->pImgSheetBuf);\n    RegisterDataMove(anim->pImgSheetBuf, mmap, 0x2000);",
+"""    LZ77UnCompWram(anim->pImgSheet, anim->pImgSheetBuf);
+#ifdef _EE
+    { extern void Ps2SheetLog(const void *, const void *, const void *); Ps2SheetLog(anim->pImgSheet, anim->pImgSheetBuf, mmap); }
+#endif
+    RegisterDataMove(anim->pImgSheetBuf, mmap, 0x2000);""")

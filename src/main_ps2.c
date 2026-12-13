@@ -134,6 +134,9 @@ static void PortFrame(void)
     sFrameNo++;
     if ((sFrameNo % 300) == 150) { extern void Ps2Crash_FlushFixLog(void); Ps2Crash_FlushFixLog(); }
 #ifdef FE8_GAME
+    if ((sFrameNo % 300) == 200) { extern void Ps2SheetFlush(void); Ps2SheetFlush(); }
+#endif
+#ifdef FE8_GAME
     if (sFrameNo == 180)      /* dump dos textos originais: crie save/dump_msgs.flag e inicie o jogo */
     {
         extern void PortLangDumpMsgs(void); extern int Ps2Cfg_Read(const char *, void *, int); extern void Ps2Cfg_Write(const char *, const void *, int);
@@ -317,3 +320,27 @@ int main(int argc, char **argv)
 #endif
     return 0;
 }
+
+#ifdef FE8_GAME
+/* diagnostico v57: registra (origem, tamanho, crc da folha descomprimida, crc do que esta na VRAM) de cada folha de sprites da demo */
+extern void Ps2Cfg_Write(const char *, const void *, int);
+static struct { unsigned src, sz, crc, vcrc, n; } sSh[48];
+static int sShN, sShDirty;
+static unsigned Fnv(const unsigned char *p, int n) { unsigned h = 2166136261u; while (n-- > 0) h = (h ^ *p++) * 16777619u; return h; }
+void Ps2SheetLog(const void *src, const void *buf, const void *vram)
+{
+    unsigned sz = (*(const unsigned *)src) >> 8, crc = Fnv((const unsigned char *)buf, 0x2000), vc = Fnv((const unsigned char *)vram, 0x2000);
+    for (int i = 0; i < sShN; i++)
+        if (sSh[i].src == (unsigned)src && sSh[i].crc == crc && sSh[i].vcrc == vc) { sSh[i].n++; return; }
+    if (sShN >= 48) return;
+    sSh[sShN].src = (unsigned)src; sSh[sShN].sz = sz; sSh[sShN].crc = crc; sSh[sShN].vcrc = vc; sSh[sShN].n = 1; sShN++; sShDirty = 1;
+}
+void Ps2SheetFlush(void)
+{
+    if (!sShDirty) return;
+    sShDirty = 0;
+    static char b[48 * 64 + 16]; int l = 0;
+    for (int i = 0; i < sShN; i++) l += snprintf(b + l, 64, "src=%08X sz=%X crc=%08X vram=%08X n=%u\n", sSh[i].src, sSh[i].sz, sSh[i].crc, sSh[i].vcrc, sSh[i].n);
+    Ps2Cfg_Write("sheets.txt", b, l);
+}
+#endif
