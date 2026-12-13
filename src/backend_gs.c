@@ -388,6 +388,10 @@ void BeSync(void)
     FlushCache(0);
     if (!gBeDbg[4]) { gPalDirty = 0; gObjDirty = 0; for (int i = 0; i < 4; i++) gBgLayer[i].dirty = 0; return; }
     int pal = gPalDirty, obj = gObjDirty;
+    static int sObjAge; static int sObjFull;
+    /* v58: reenvio completo do atlas de OBJ a cada 16 quadros: cura um envio por faixa que tenha chegado errado ao GS (PS2 real) */
+    sObjFull = 0;
+    if (++sObjAge >= 16) { sObjAge = 0; obj = 1; sObjFull = 1; }
     if (sForceUpload > 0) { sForceUpload--; pal = obj = 1; for (int i = 0; i < 4; i++) GfxMarkAll(&gBgLayer[i]); GfxMarkObjAll(); }
     if (sHires)
     {
@@ -408,7 +412,7 @@ void BeSync(void)
     if (obj)
     {
         int r0 = gObjRow0, r1 = gObjRow1;
-        if (!sHires && r1 > r0 && sBand)
+        if (!sHires && r1 > r0 && sBand && !sObjFull)
         {
             SendBand((u8 *)tex[TEX_OBJ4].Mem + r0 * 8 * 128, 256, r0 * 8, (r1 - r0) * 8, tex[TEX_OBJ4].Vram, GS_PSM_T4, 4, 4);
             SendBand((u8 *)tex[TEX_OBJ8].Mem + r0 * 8 * 128, 128, r0 * 8, (r1 - r0) * 8, tex[TEX_OBJ8].Vram, GS_PSM_T8, 2, 8);
