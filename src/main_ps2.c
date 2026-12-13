@@ -135,6 +135,7 @@ static void PortFrame(void)
     if ((sFrameNo % 300) == 150) { extern void Ps2Crash_FlushFixLog(void); Ps2Crash_FlushFixLog(); }
 #ifdef FE8_GAME
     if ((sFrameNo % 300) == 200) { extern void Ps2SheetFlush(void); Ps2SheetFlush(); }
+    if ((sFrameNo % 300) == 250) { extern void Ps2OamFlush(void); Ps2OamFlush(); }
 #endif
 #ifdef FE8_GAME
     if (sFrameNo == 180)      /* dump dos textos originais: crie save/dump_msgs.flag e inicie o jogo */
@@ -342,5 +343,39 @@ void Ps2SheetFlush(void)
     static char b[48 * 64 + 16]; int l = 0;
     for (int i = 0; i < sShN; i++) l += snprintf(b + l, 64, "src=%08X sz=%X crc=%08X vram=%08X n=%u\n", sSh[i].src, sSh[i].sz, sSh[i].crc, sSh[i].vcrc, sSh[i].n);
     Ps2Cfg_Write("sheets.txt", b, l);
+}
+#endif
+
+#ifdef FE8_GAME
+/* v59 diagnostico: dados estaticos das animacoes da demo + retrato do OAM/IO atual (save/oam.txt) */
+static struct { unsigned scr, pool, c1, c2, n; } sAn[48];
+static int sAnN, sAnDirty;
+void Ps2AnimLog(const void *scr, const void *pool)
+{
+    if (!scr || !pool) return;
+    unsigned c1 = Fnv((const unsigned char *)scr, 0x400), c2 = Fnv((const unsigned char *)pool, 0x800);
+    for (int i = 0; i < sAnN; i++) if (sAn[i].scr == (unsigned)scr && sAn[i].pool == (unsigned)pool && sAn[i].c1 == c1 && sAn[i].c2 == c2) { sAn[i].n++; return; }
+    if (sAnN >= 48) return;
+    sAn[sAnN].scr = (unsigned)scr; sAn[sAnN].pool = (unsigned)pool; sAn[sAnN].c1 = c1; sAn[sAnN].c2 = c2; sAn[sAnN].n = 1; sAnN++; sAnDirty = 1;
+}
+void Ps2OamFlush(void)
+{
+    static char b[8192]; int l = 0;
+    const unsigned short *io = (const unsigned short *)gGbaIo, *o = (const unsigned short *)gGbaOam;
+    l += snprintf(b + l, 200, "IO: dispcnt=%04X bldcnt=%04X bldalpha=%04X bldy=%04X winin=%04X winout=%04X\n", io[0], io[0x28], io[0x29], io[0x2A], io[0x24], io[0x25]);
+    for (int i = 0; i < 128 && l < 7800; i++)
+    {
+        unsigned a0 = o[i * 4], a1 = o[i * 4 + 1], a2 = o[i * 4 + 2];
+        if (!((a0 >> 8) & 1) && ((a0 >> 9) & 1)) continue;
+        l += snprintf(b + l, 60, "%d: %04X %04X %04X\n", i, a0, a1, a2);
+    }
+    Ps2Cfg_Write("oam.txt", b, l);
+    if (sAnDirty)
+    {
+        static char c[48 * 64 + 16]; int m = 0;
+        sAnDirty = 0;
+        for (int i = 0; i < sAnN; i++) m += snprintf(c + m, 64, "scr=%08X pool=%08X c1=%08X c2=%08X n=%u\n", sAn[i].scr, sAn[i].pool, sAn[i].c1, sAn[i].c2, sAn[i].n);
+        Ps2Cfg_Write("anims.txt", c, m);
+    }
 }
 #endif

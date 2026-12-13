@@ -445,3 +445,7 @@ sub1("src/banim-ekrmain.c", "    LZ77UnCompWram(anim->pImgSheet, anim->pImgSheet
     { extern void Ps2SheetLog(const void *, const void *, const void *); Ps2SheetLog(anim->pImgSheet, anim->pImgSheetBuf, mmap); }
 #endif
     RegisterDataMove(anim->pImgSheetBuf, mmap, 0x2000);""")
+
+# --- v59 diagnostico: crc dos scripts/dados de sprite das animacoes da demo ---
+sub1("src/banim-ekrmain.c", "    { extern void Ps2SheetLog(const void *, const void *, const void *); Ps2SheetLog(anim->pImgSheet, anim->pImgSheetBuf, mmap); }",
+"    { extern void Ps2SheetLog(const void *, const void *, const void *); Ps2SheetLog(anim->pImgSheet, anim->pImgSheetBuf, mmap); extern void Ps2AnimLog(const void *, const void *); Ps2AnimLog(anim->pScrStart, anim->pSpriteDataPool); }")
