@@ -393,3 +393,25 @@ sub1("src/banim-efxutils.c", "if (ANIM_INS_TYPE_STOP == ANINS_GET_TYPE(inst))\n 
      "if (ANINS_IS_NOT_FORCESPRITE(inst) && ANIM_INS_TYPE_STOP == ANINS_GET_TYPE(inst))\n        {\n            switch (proc->type) {")
 sub1("src/banim-efxutils.c", "else if (ANIM_INS_TYPE_WAIT == ANINS_GET_TYPE(inst))\n        {\n            proc->timer = inst;",
      "else if (ANINS_IS_NOT_FORCESPRITE(inst) && ANIM_INS_TYPE_WAIT == ANINS_GET_TYPE(inst))\n        {\n            proc->timer = inst;")
+
+# --- laco principal: se algo zerar gMainCallback (corrupcao de EWRAM), o jogo ficava girando sem desenhar (travamento da demo).
+# Guarda o ultimo callback valido e o restaura; o contador aparece na tela de travamento ---
+sub1("src/hardware.c", "void SetMainUpdateRoutine(void (*func)(void))\n{\n    gMainCallback = func;\n}",
+     "#ifdef _EE\nvoid (*gPortLastMainCb)(void); int gPortMainCbFix;\n#endif\nvoid SetMainUpdateRoutine(void (*func)(void))\n{\n#ifdef _EE\n    if (func) gPortLastMainCb = func;\n#endif\n    gMainCallback = func;\n}")
+sub1("src/hardware.c", "void ExecMainUpdate(void)\n{\n    if (gMainCallback != NULL)",
+     "void ExecMainUpdate(void)\n{\n#ifdef _EE\n    if (gMainCallback == NULL && gPortLastMainCb != NULL) { gMainCallback = gPortLastMainCb; gPortMainCbFix++; }\n#endif\n    if (gMainCallback != NULL)")
+
+# --- demo das classes: o nome da classe indexa uma tabela de 128 letras com *str (char com sinal). Com acentos do PT-BR o indice
+# saia da tabela e lia ponteiro invalido (tela preta/travamento). Acentos viram a letra base ---
+sub1("src/opinfo.c", "        Decompress((gUnknown_08A2F2C0[*str] != NULL) ? gUnknown_08A2F2C0[*str] : gUnknown_08A2F2C0['X'], gGenericBuffer);",
+"""#ifdef _EE
+        {
+            static const char sUp[] = "AAAAAAACEEEEIIIIDNOOOOOXOUUUUYPS";
+            int c = (u8)*str;
+            if (c >= 0xC0) { int b = sUp[(c & 0x1F)]; if (c >= 0xE0) { b = (b >= 'A' && b <= 'Z') ? b + 32 : b; if (c == 0xF7) b = 'x'; if (c == 0xFF) b = 'y'; } c = b; }
+            else if (c >= 0x80) c = 'X';
+            Decompress((gUnknown_08A2F2C0[c] != NULL) ? gUnknown_08A2F2C0[c] : gUnknown_08A2F2C0['X'], gGenericBuffer);
+        }
+#else
+        Decompress((gUnknown_08A2F2C0[*str] != NULL) ? gUnknown_08A2F2C0[*str] : gUnknown_08A2F2C0['X'], gGenericBuffer);
+#endif""")

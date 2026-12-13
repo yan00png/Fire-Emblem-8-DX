@@ -288,6 +288,9 @@ static void ReportThread(void *arg)
     #define R32(a) (*(volatile uint32_t *)(a))
     snprintf(c, sizeof c, "D2 CHCR=%08X MADR=%08X QWC=%08X TADR=%08X", (unsigned)R32(0x1000A000), (unsigned)R32(0x1000A010), (unsigned)R32(0x1000A020), (unsigned)R32(0x1000A030));
     char h[96]; snprintf(h, sizeof h, "GIF_STAT=%08X GS_CSR=%08X INTC_STAT=%08X MASK=%08X", (unsigned)R32(0x10003020), (unsigned)R32(0x12001000), (unsigned)R32(0x1000F000), (unsigned)R32(0x1000F010));
+    char dm[96];
+    { extern void (*gMainCallback)(void); extern void (*gPortLastMainCb)(void); extern int gPortMainCbFix;
+      snprintf(dm, sizeof dm, "MAINCB=%08X ULT=%08X FIX=%d", (unsigned)(uintptr_t)gMainCallback, (unsigned)(uintptr_t)gPortLastMainCb, gPortMainCbFix); }
     char th[160]; th[0] = 0; int tl = 0;
     for (int id = 1; id < 40 && tl < 130; id++)
     {
@@ -298,7 +301,7 @@ static void ReportThread(void *arg)
     }
     init_scr(); scr_clear();
     scr_printf("\n  THREADS: %s\n", th);
-    scr_printf("\n  FE8 PS2 - TRAVAMENTO  CRTC: leitura=%d vsint=%d/20 field=%d vbon=%d\n  BEAT %u>%u VBL %u>%u PC_POS: %08X %08X %08X %08X\n  %s\n  %s\n  %s\n  %s\n  TRILHA DE PC (recente primeiro):\n", ro, vs, fl, vb, (unsigned)beat0, (unsigned)beat1, (unsigned)vbl0, (unsigned)vbl1, (unsigned)sPost[0], (unsigned)sPost[1], (unsigned)sPost[2], (unsigned)sPost[3], e, g, c, h);
+    scr_printf("\n  FE8 PS2 - TRAVAMENTO  CRTC: leitura=%d vsint=%d/20 field=%d vbon=%d\n  BEAT %u>%u VBL %u>%u PC_POS: %08X %08X %08X %08X\n  %s\n  %s\n  %s\n  %s\n  %s\n  TRILHA DE PC (recente primeiro):\n", ro, vs, fl, vb, (unsigned)beat0, (unsigned)beat1, (unsigned)vbl0, (unsigned)vbl1, (unsigned)sPost[0], (unsigned)sPost[1], (unsigned)sPost[2], (unsigned)sPost[3], e, g, c, h, dm);
     for (int row = 0; row < 4; row++)
     {
         scr_printf("  ");
