@@ -455,3 +455,7 @@ sub1("src/banim-ekrmainmini.c", "        struct Anim * a;\n        for (a = desc
 """        struct Anim * a;
         if ((GetGameClock() & 511) == 7) { extern void Ps2OamDump(const char *); Ps2OamDump("oamreel.txt"); }
         for (a = desc->anim1; a != NULL; a = (a == desc->anim1) ? desc->anim2 : NULL)""")
+
+# --- v61 diagnostico: dados de sprite (OAM data) das animacoes da demo ---
+sub1("src/banim-ekrmainmini.c", '{ extern void Ps2OamDump(const char *); Ps2OamDump("oamreel.txt"); }',
+'{ extern void Ps2OamDump(const char *); extern void Ps2AnimNote(int, const void *, const void *, int, int); Ps2AnimNote(0, desc->anim1->pSpriteData, desc->anim1->pSpriteDataPool, desc->anim1->xPosition, desc->anim1->yPosition); if (desc->anim2) Ps2AnimNote(1, desc->anim2->pSpriteData, desc->anim2->pSpriteDataPool, desc->anim2->xPosition, desc->anim2->yPosition); Ps2OamDump("oamreel.txt"); }')

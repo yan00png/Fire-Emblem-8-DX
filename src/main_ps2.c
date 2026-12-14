@@ -353,10 +353,18 @@ static int sAnN, sAnDirty;
 void Ps2AnimLog(const void *scr, const void *pool)
 {
     if (!scr || !pool) return;
-    unsigned c1 = Fnv((const unsigned char *)scr, 0x400), c2 = Fnv((const unsigned char *)pool, 0x800);
+    unsigned c1 = 0, c2 = Fnv((const unsigned char *)pool, 0x57F0);
     for (int i = 0; i < sAnN; i++) if (sAn[i].scr == (unsigned)scr && sAn[i].pool == (unsigned)pool && sAn[i].c1 == c1 && sAn[i].c2 == c2) { sAn[i].n++; return; }
     if (sAnN >= 48) return;
     sAn[sAnN].scr = (unsigned)scr; sAn[sAnN].pool = (unsigned)pool; sAn[sAnN].c1 = c1; sAn[sAnN].c2 = c2; sAn[sAnN].n = 1; sAnN++; sAnDirty = 1;
+}
+static char sNote[512]; static int sNoteL;
+void Ps2AnimNote(int idx, const void *sd, const void *pool, int x, int y)
+{
+    const unsigned *w = (const unsigned *)sd;
+    if (idx == 0) sNoteL = 0;
+    if (!sd || !pool || sNoteL > 400) return;
+    sNoteL += snprintf(sNote + sNoteL, 110, "ANIM%d off=%X x=%d y=%d poolcrc=%08X w: %08X %08X %08X %08X %08X %08X\n", idx, (unsigned)sd - (unsigned)pool, x, y, Fnv((const unsigned char *)pool, 0x57F0), w[0], w[1], w[2], w[3], w[4], w[5]);
 }
 void Ps2OamDump(const char *name)
 {
@@ -369,6 +377,7 @@ void Ps2OamDump(const char *name)
         if (!((a0 >> 8) & 1) && ((a0 >> 9) & 1)) continue;
         l += snprintf(b + l, 60, "%d: %04X %04X %04X\n", i, a0, a1, a2);
     }
+    for (int k = 0; k < sNoteL && l < 8100; k++) b[l++] = sNote[k];
     Ps2Cfg_Write(name, b, l);
 }
 void Ps2OamFlush(void)
