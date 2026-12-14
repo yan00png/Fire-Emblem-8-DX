@@ -255,9 +255,10 @@ static int WinAnyLayer(int layer)
 }
 
 /* BeQuad com recorte pelas janelas. layer: 0-3 = BG, 4 = OBJ */
+int gPortObjTest;
 static void Q(int layer, int tex, int clut, float x, float y, float w, float h, float u0, float v0, float u1, float v1, int alpha, int shade)
 {
-    if (!sWinOn)
+    if (!sWinOn || (layer == 4 && gPortObjTest == 1))
     {
         if (sBy0 == 0 && sBy1 == 160) { BeQuad(tex, clut, x, y, w, h, u0, v0, u1, v1, alpha, shade); return; }
         float cy0 = y > sBy0 ? y : sBy0, cy1 = y + h < sBy1 ? y + h : sBy1;
@@ -501,6 +502,7 @@ static void DrawObjs(int prio, int oneD)
         else if (sEffect == 1 && (sFirst & 0x10) && (sSecond & sDrawn)) { alpha = sEva * 8; bl = 1; }
         if (sEffect == 3 && (sFirst & 0x10) && !sFullFade) shade = 128 - sEvy * 8;
         if (sEffect == 2 && (sFirst & 0x10) && !sFullFade) shade = 128 + sEvy * 7;
+        if (gPortObjTest == 2) { alpha = 128; shade = 128; bl = 0; }
         if (!alpha) continue;
         BeBlendAdd(bl && sAdd);
         int base = a2 & 0x3FF, bank = a2 >> 12;
@@ -702,8 +704,9 @@ void RenderFrame(void)
                 if (alpha) { BeBlendAdd(bl && sAdd); DrawBg(bg, alpha, shade); BeBlendAdd(0); }
                 sDrawn |= bit;
             }
-            if (dispcnt & 0x1000) { DrawObjs(prio, (dispcnt >> 6) & 1); sDrawn |= 0x10; }
+            if ((dispcnt & 0x1000) && gPortObjTest != 3) { DrawObjs(prio, (dispcnt >> 6) & 1); sDrawn |= 0x10; }
         }
+        if ((dispcnt & 0x1000) && gPortObjTest == 3) for (int prio = 3; prio >= 0; prio--) DrawObjs(prio, (dispcnt >> 6) & 1);
         if (sFullFade && sEvy)
         {
             int pad = sWs;
