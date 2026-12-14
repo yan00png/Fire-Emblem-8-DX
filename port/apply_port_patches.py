@@ -449,3 +449,9 @@ sub1("src/banim-ekrmain.c", "    LZ77UnCompWram(anim->pImgSheet, anim->pImgSheet
 # --- v59 diagnostico: crc dos scripts/dados de sprite das animacoes da demo ---
 sub1("src/banim-ekrmain.c", "    { extern void Ps2SheetLog(const void *, const void *, const void *); Ps2SheetLog(anim->pImgSheet, anim->pImgSheetBuf, mmap); }",
 "    { extern void Ps2SheetLog(const void *, const void *, const void *); Ps2SheetLog(anim->pImgSheet, anim->pImgSheetBuf, mmap); extern void Ps2AnimLog(const void *, const void *); Ps2AnimLog(anim->pScrStart, anim->pSpriteDataPool); }")
+
+# --- v60 diagnostico: retrato do OAM enquanto a demo das classes roda (save/oamreel.txt) ---
+sub1("src/banim-ekrmainmini.c", "        struct Anim * a;\n        for (a = desc->anim1; a != NULL; a = (a == desc->anim1) ? desc->anim2 : NULL)",
+"""        struct Anim * a;
+        if ((GetGameClock() & 511) == 7) { extern void Ps2OamDump(const char *); Ps2OamDump("oamreel.txt"); }
+        for (a = desc->anim1; a != NULL; a = (a == desc->anim1) ? desc->anim2 : NULL)""")
