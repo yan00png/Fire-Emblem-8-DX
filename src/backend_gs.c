@@ -379,6 +379,21 @@ static void SendBand(u8 *mem, int w, int y0, int h, u32 tbp, u32 psm, u32 tbw, i
     dma_channel_wait(DMA_CHANNEL_GIF, 0);
 }
 
+
+/* v65: TEXFLUSH. O GS real mantem as texturas em cache e nao a invalida quando a VRAM e reescrita por transferencia (host->local): sem
+ * TEXFLUSH o desenho pode usar o conteudo ANTIGO do atlas de sprites (o PCSX2 nao tem essa cache, por isso la nao aparece). */
+static u64 sTfPkt[6] __attribute__((aligned(64)));
+static void SendTexFlush(void)
+{
+    u64 *base = (u64 *)((u32)sTfPkt | 0x20000000);
+    base[0] = 2ull | (7ull << 28); base[1] = 0;                          /* DMA tag END, 2 qw */
+    base[2] = 1ull | (1ull << 15) | (1ull << 60); base[3] = 0xEull;      /* GIF tag PACKED, NREG=1 (A+D), NLOOP=1, EOP */
+    base[4] = 0; base[5] = 0x3F;                                         /* TEXFLUSH */
+    dma_channel_wait(DMA_CHANNEL_GIF, 0);
+    dma_channel_send_chain(DMA_CHANNEL_GIF, sTfPkt, 0, 0, 0);
+    dma_channel_wait(DMA_CHANNEL_GIF, 0);
+}
+
 /* No 1080i a lista de desenho e alternada entre duas filas e reenviada por passada: um upload so vale se estiver
  * em varias filas seguidas. Por isso, no hires, cada "sujo" gera REP reenvios nos quadros seguintes. */
 #define HIRES_REP 4
@@ -442,6 +457,7 @@ void BeSync(void)
             Send(tex[i].Mem, LAYER_STRIDE, L->hPx, tex[i].Vram, GS_PSM_T8, LAYER_STRIDE / 64, GS_CLUT_NONE);
         L->dirty = 0; L->dy0 = 1 << 20; L->dy1 = 0;
     }
+    if (!sHires) SendTexFlush();   /* v65 */
     FlushCache(0);   /* tambem fora do hires: ClutFx escreve nos buffers de paleta (cache) DEPOIS do flush do inicio; o DMA le a RAM */
 }
 
