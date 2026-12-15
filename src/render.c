@@ -495,6 +495,7 @@ static void DrawObjs(int prio, int oneD)
         if (PORT_MZM_HUD && i < gPortHudOamCount && sWs) ox += ox < 120 ? -sWs : sWs;
         int bw = wT * 8 << (aff & dbl), bh = hT * 8 << (aff & dbl);
         int wsPad = sWs;
+        if (gPortObjTest == 4) BeOverlayRect(ox, oy, bw, bh, 1, 20 + (hT > 1 ? 30 : 0));   /* v67: marca cada peca (mais clara se tem 2+ linhas de tiles), antes do descarte */
         if (ox >= 240 + wsPad || oy >= 160 || ox + bw <= -wsPad || oy + bh <= 0) continue;
 
         int alpha = 128, shade = 128, bl = 0;
@@ -527,7 +528,6 @@ static void DrawObjs(int prio, int oneD)
                 sScratch++;
                 continue;
             }
-            if (gPortObjTest == 4) BeOverlayRect(ox, oy, bw, bh, 1, 24 + (i & 3) * 12);   /* v66: marca onde cada peca de sprite e desenhada */
             for (int ty = 0; ty < hT; ty++)
             {
                 int sy = vf ? hT - 1 - ty : ty;
