@@ -253,7 +253,7 @@ static void PortFrame(void)
         {   /* v64 teste: L2+R2 juntos trocam o modo de desenho dos sprites (0 normal, 1 sem janelas, 2 opaco, 3 por cima de tudo) */
             extern int gPortObjTest; static int sCombo;
             int c = (raw & (1u << PS2B_L2)) && (raw & (1u << PS2B_R2));
-            if (c && !sCombo) { gPortObjTest = (gPortObjTest + 1) % 6; Ps2Log("objtest=%d", gPortObjTest); }
+            if (c && !sCombo) { gPortObjTest = (gPortObjTest + 1) % 11; Ps2Log("objtest=%d", gPortObjTest); }
             sCombo = c;
         }
         if ((raw & (1u << PS2B_START)) && (raw & (1u << PS2B_SELECT))) { sStartHold = 0; MenuRun(); k = 0x03FF; }
@@ -386,7 +386,7 @@ void Ps2OamDump(const char *name)
 {
     static char b[12288]; int l = 0;
     const unsigned short *io = (const unsigned short *)gGbaIo, *o = (const unsigned short *)gGbaOam;
-    l += snprintf(b + l, 200, "IO: dispcnt=%04X bldcnt=%04X bldalpha=%04X bldy=%04X winin=%04X winout=%04X\n", io[0], io[0x28], io[0x29], io[0x2A], io[0x24], io[0x25]);
+    l += snprintf(b + l, 200, "IO: dispcnt=%04X bldcnt=%04X bldalpha=%04X bldy=%04X winin=%04X winout=%04X win0h=%04X win1h=%04X win0v=%04X win1v=%04X bg0=%04X bg1=%04X bg2=%04X bg3=%04X\n", io[0], io[0x28], io[0x29], io[0x2A], io[0x24], io[0x25], io[0x20], io[0x21], io[0x22], io[0x23], io[4], io[5], io[6], io[7]);
     for (int i = 0; i < 128 && l < 7000; i++)
     {
         unsigned a0 = o[i * 4], a1 = o[i * 4 + 1], a2 = o[i * 4 + 2];

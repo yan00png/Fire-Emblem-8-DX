@@ -183,9 +183,11 @@ static void EmitOutside(int xa, int xb, int ya, int yb, int mOut, int mObj)
     }
 }
 
+extern int gPortObjTest;
 static void BuildWindows(uint16_t dispcnt)
 {
     sNCell = 0; sWinOn = 0;
+    if (gPortObjTest == 6) return;   /* v69: teste, janelas desligadas */
     int w0 = (dispcnt >> 13) & 1, w1 = (dispcnt >> 14) & 1;
     int wo = (dispcnt >> 15) & 1;
     if (wo) wo = BuildObjMask(dispcnt);
@@ -707,6 +709,7 @@ void RenderFrame(void)
             for (int bg = 3; bg >= 0; bg--)
             {
                 if (!gBgLayer[bg].enabled || (Io16(0x08 + bg * 2) & 3) != prio) continue;
+                if (gPortObjTest == 7 + bg) continue;   /* v69: teste, esconde a camada de fundo bg */
                 int alpha = 128, shade = 128, bit = 1 << bg, bl = 0;
                 if (sEffect == 1 && (sFirst & bit) && (sSecond & sDrawn)) { alpha = sEva * 8; bl = 1; }
                 if (sEffect == 3 && (sFirst & bit) && !sFullFade) shade = 128 - sEvy * 8;
