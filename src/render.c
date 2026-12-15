@@ -475,13 +475,18 @@ static void ObjRow(int is8, int idx, int wT, int hf, int vf, float x, float y, i
     }
 }
 
+int gDbgObj[6];
 static void DrawObjs(int prio, int oneD)
 {
     const uint16_t *oam = (const uint16_t *)gGbaOam;
+    if (prio == 3 || gPortObjTest == 3) { if (prio == 3) for (int k = 0; k < 6; k++) gDbgObj[k] = 0; }
     for (int i = 127; i >= 0; i--)
     {
         uint16_t a0 = oam[i * 4], a1 = oam[i * 4 + 1], a2 = oam[i * 4 + 2];
+        int dbgBody = ((a2 >> 12) == 2 && (a2 & 0x3FF) >= 0x180 && (a2 & 0x3FF) < 0x280 && (a0 >> 8 & 3) != 2 && (a0 & 0xFF) < 160);
+        if (dbgBody) gDbgObj[0]++;
         if (((a2 >> 10) & 3) != prio) continue;
+        if (dbgBody) gDbgObj[1]++;
         int aff = (a0 >> 8) & 1, dbl = (a0 >> 9) & 1, mode = (a0 >> 10) & 3;
         if (!aff && dbl) continue;       /* desligado */
         if (mode == 2) continue;         /* janela de OBJ: nao desenha, vira mascara (BuildObjMask) */
@@ -496,7 +501,9 @@ static void DrawObjs(int prio, int oneD)
         int bw = wT * 8 << (aff & dbl), bh = hT * 8 << (aff & dbl);
         int wsPad = sWs;
         if (gPortObjTest == 4) BeOverlayRect(ox, oy, bw, bh, 1, 20 + (hT > 1 ? 30 : 0));   /* v67: marca cada peca (mais clara se tem 2+ linhas de tiles), antes do descarte */
+        if (dbgBody) gDbgObj[2]++;
         if (ox >= 240 + wsPad || oy >= 160 || ox + bw <= -wsPad || oy + bh <= 0) continue;
+        if (dbgBody) gDbgObj[3]++;
 
         int alpha = 128, shade = 128, bl = 0;
         if (mode == 1 && (sSecond & sDrawn)) { alpha = sEva * 8; bl = 1; }
@@ -505,6 +512,7 @@ static void DrawObjs(int prio, int oneD)
         if (sEffect == 2 && (sFirst & 0x10) && !sFullFade) shade = 128 + sEvy * 7;
         if (gPortObjTest == 2) { alpha = 128; shade = 128; bl = 0; }
         if (!alpha) continue;
+        if (dbgBody) gDbgObj[4]++;
         BeBlendAdd(bl && sAdd);
         int base = a2 & 0x3FF, bank = a2 >> 12;
         int clut = is8 ? CLUT_OBJ8 : CLUT_OBJ4(bank);

@@ -136,6 +136,7 @@ static void PortFrame(void)
 #ifdef FE8_GAME
     if ((sFrameNo % 300) == 200) { extern void Ps2SheetFlush(void); Ps2SheetFlush(); }
     if ((sFrameNo % 300) == 250) { extern void Ps2OamFlush(void); Ps2OamFlush(); }
+    if ((sFrameNo % 120) == 60) { extern void Ps2OamRender(void); Ps2OamRender(); }
 #endif
 #ifdef FE8_GAME
     if (sFrameNo == 180)      /* dump dos textos originais: crie save/dump_msgs.flag e inicie o jogo */
@@ -395,6 +396,19 @@ void Ps2OamDump(const char *name)
     { const unsigned short *pal = (const unsigned short *)gGbaPalram + 256; for (int bk = 0; bk < 16 && l < 7000; bk++) { l += snprintf(b + l, 12, "PAL%X:", bk); for (int c = 0; c < 16; c++) l += snprintf(b + l, 8, " %04X", pal[bk * 16 + c]); b[l++] = '\n'; } }
     for (int k = 0; k < sNoteL && l < 11000; k++) b[l++] = sNote[k];
     Ps2Cfg_Write(name, b, l);
+}
+void Ps2OamRender(void)
+{
+    extern int gDbgObj[6];
+    const unsigned short *o = (const unsigned short *)gGbaOam;
+    int reel = 0;
+    for (int i = 0; i < 128; i++) { unsigned a2 = o[i * 4 + 2]; if ((a2 & 0x3FF) >= 0x380 && (a2 >> 12) >= 0xA && !((o[i * 4] >> 8 & 3) == 2) && (o[i * 4] & 0xFF) < 160) reel = 1; }
+    if (!reel) return;
+    static char sv[16]; (void)sv;
+    sNoteL = 0;
+    sNoteL += snprintf(sNote, 120, "RENDER body: oam=%d prio=%d pre-cull=%d post-cull=%d draw=%d\n", gDbgObj[0], gDbgObj[1], gDbgObj[2], gDbgObj[3], gDbgObj[4]);
+    Ps2OamDump("oamr.txt");
+    if (gDbgObj[0] == 0 || gDbgObj[4] < gDbgObj[1]) Ps2OamDump("oamr_bad.txt");   /* cena com sprite do corpo ausente/descartado: fica guardada */
 }
 void Ps2OamFlush(void)
 {
