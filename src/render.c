@@ -507,6 +507,7 @@ static void DrawObjs(int prio, int oneD)
         BeBlendAdd(bl && sAdd);
         int base = a2 & 0x3FF, bank = a2 >> 12;
         int clut = is8 ? CLUT_OBJ8 : CLUT_OBJ4(bank);
+        if (gPortObjTest == 5 && !is8) clut = CLUT_OBJ4(0);   /* v66: forca outra paleta (testa se o CLUT do banco esta ruim) */
 
         if (!aff)
         {
@@ -526,6 +527,7 @@ static void DrawObjs(int prio, int oneD)
                 sScratch++;
                 continue;
             }
+            if (gPortObjTest == 4) BeOverlayRect(ox, oy, bw, bh, 1, 24 + (i & 3) * 12);   /* v66: marca onde cada peca de sprite e desenhada */
             for (int ty = 0; ty < hT; ty++)
             {
                 int sy = vf ? hT - 1 - ty : ty;

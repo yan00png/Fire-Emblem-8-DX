@@ -252,7 +252,7 @@ static void PortFrame(void)
         {   /* v64 teste: L2+R2 juntos trocam o modo de desenho dos sprites (0 normal, 1 sem janelas, 2 opaco, 3 por cima de tudo) */
             extern int gPortObjTest; static int sCombo;
             int c = (raw & (1u << PS2B_L2)) && (raw & (1u << PS2B_R2));
-            if (c && !sCombo) { gPortObjTest = (gPortObjTest + 1) & 3; Ps2Log("objtest=%d", gPortObjTest); }
+            if (c && !sCombo) { gPortObjTest = (gPortObjTest + 1) % 6; Ps2Log("objtest=%d", gPortObjTest); }
             sCombo = c;
         }
         if ((raw & (1u << PS2B_START)) && (raw & (1u << PS2B_SELECT))) { sStartHold = 0; MenuRun(); k = 0x03FF; }
