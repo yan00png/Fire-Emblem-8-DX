@@ -463,3 +463,13 @@ sub1("src/banim-ekrmainmini.c", '{ extern void Ps2OamDump(const char *); Ps2OamD
 # --- v62 diagnostico: palavras do script de animacao ao redor de pScrCurrent ---
 sub1("src/banim-ekrmainmini.c", 'Ps2AnimNote(0, desc->anim1->pSpriteData, desc->anim1->pSpriteDataPool, desc->anim1->xPosition, desc->anim1->yPosition);',
 'extern void Ps2AnimScr(int, const void *); Ps2AnimNote(0, desc->anim1->pSpriteData, desc->anim1->pSpriteDataPool, desc->anim1->xPosition, desc->anim1->yPosition); Ps2AnimScr(0, desc->anim1); if (desc->anim2) Ps2AnimScr(1, desc->anim2);')
+
+# v72 diagnostico: C0D (volta a pose parada) registra modo/folha/offset da lista de sprites
+sub1("src/banim-ekrmainmini.c", "        if (desc->img_sheet != anim->pImgSheet)\n        {\n            NewEkrChienCHR(anim);",
+"#ifdef _EE\n        { extern void Ps2C0D(int, const void *, unsigned, const void *, const void *, const void *); Ps2C0D(mode, anim1->pImgSheet, (unsigned)((char *)anim1->pSpriteData - (char *)anim1->pSpriteDataPool), anim1->pSpriteData, anim, desc->img_sheet); }\n#endif\n        if (desc->img_sheet != anim->pImgSheet)\n        {\n            NewEkrChienCHR(anim);")
+
+# v72 CAUSA RAIZ dos sprites parados sumindo no class reel: no GBA gEkrBg0QuakeVec fica em 0x02000038 e o pool de OAM
+# (gUnknown_02002038) exatamente 0x2000 bytes depois. No port o linker coloca gEkrBg0QuakeVec 16 bytes mais adiante,
+# entao a folha de sprites (0x2000 bytes) transborda 16 bytes sobre o inicio do pool de OAM, destruindo as primeiras
+# pecas do quadro 0 (pose parada). Fixa o buffer a 0x2000 bytes antes do pool, como no GBA.
+sub1("src/opinfo.c", "gOpInfoData.img_buf = &gEkrBg0QuakeVec;", "gOpInfoData.img_buf = (u8 *)gUnknown_02002038 - 0x2000;")
