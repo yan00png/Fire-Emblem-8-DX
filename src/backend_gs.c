@@ -53,7 +53,9 @@ static void ProfileFrame(void)
 
 int gBeDbg[5] = {1, 1, 1, 1, 1}; /* diagnostico: 0 BG, 1 OBJ, 2 afins, 3 overlays */
 static GSGLOBAL *gs;
-static GSTEXTURE tex[TEX_SCRATCH0 + MAX_SCRATCH];
+#define TEX_OBJ4_LO (TEX_SCRATCH0 + MAX_SCRATCH)
+#define TEX_OBJ4_HI (TEX_SCRATCH0 + MAX_SCRATCH + 1)
+static GSTEXTURE tex[TEX_SCRATCH0 + MAX_SCRATCH + 2];
 static u32 clutVram[NUM_CLUTS];
 static u8 *scratchMem[MAX_SCRATCH];
 static float ox, oy, SX = 2.5f, SY = 2.5f;       /* origem e escala do jogo, em unidades do framebuffer */
@@ -119,7 +121,7 @@ static void ApplyFilter(void)
 {
     sObjLinear = sFilterSel == 1 || sFilterSel == 2;
     sObjPad = sFilterSel == 2;
-    for (int i = 0; i < TEX_SCRATCH0 + MAX_SCRATCH; i++)
+    for (int i = 0; i < TEX_SCRATCH0 + MAX_SCRATCH + 2; i++)
     {
         int lin = i < 4 ? sFilter : sObjLinear;   /* 0-3 = camadas de fundo; o resto = sprites */
         tex[i].Filter = lin ? GS_FILTER_LINEAR : GS_FILTER_NEAREST;
@@ -188,7 +190,7 @@ static void InitTex(int id, int w, int h, int psm, int tbw, void *mem)
     t->Filter = sFilter ? GS_FILTER_LINEAR : GS_FILTER_NEAREST;
     t->Mem = mem;
     /* v70: o atlas T4 256x256 pode ter sido subdimensionado pelo gsKit (metade de baixo sobrepondo outra textura): reserva o dobro */
-    t->Vram = VramAlloc(w, (id == TEX_OBJ4 || id == TEX_OBJ8) ? h * 2 : h, psm);
+    t->Vram = VramAlloc(w, h, psm);
 }
 
 static void VideoTeardown(void)
@@ -267,6 +269,9 @@ static void VideoSetup(int mode)
     for (int i = 0; i < 4; i++) InitTex(i, LAYER_STRIDE, LAYER_STRIDE, GS_PSM_T8, LAYER_STRIDE / 64, gBgLayer[i].pix);
     InitTex(TEX_OBJ4, 256, 256, GS_PSM_T4, 4, gObjAtlas4);
     InitTex(TEX_OBJ8, 128, 256, GS_PSM_T8, 2, gObjAtlas8);
+    /* v71: o atlas T4 vai ao GS em duas texturas de 256x128, cada uma com sua propria VRAM (a de 256x256 perdia a metade de baixo no PS2 real) */
+    InitTex(TEX_OBJ4_LO, 256, 128, GS_PSM_T4, 4, gObjAtlas4);
+    InitTex(TEX_OBJ4_HI, 256, 128, GS_PSM_T4, 4, gObjAtlas4 + 256 * 128 / 2);
     for (int i = 0; i < MAX_SCRATCH; i++)
     {
         if (!scratchMem[i]) scratchMem[i] = memalign(128, 64 * 64);
@@ -430,14 +435,14 @@ void BeSync(void)
         int r0 = gObjRow0, r1 = gObjRow1;
         if (!sHires && r1 > r0 && sBand && !sObjFull)
         {
-            SendBand((u8 *)tex[TEX_OBJ4].Mem + r0 * 8 * 128, 256, r0 * 8, (r1 - r0) * 8, tex[TEX_OBJ4].Vram, GS_PSM_T4, 4, 4);
             SendBand((u8 *)tex[TEX_OBJ8].Mem + r0 * 8 * 128, 128, r0 * 8, (r1 - r0) * 8, tex[TEX_OBJ8].Vram, GS_PSM_T8, 2, 8);
         }
         else
         {
-            Send(tex[TEX_OBJ4].Mem, 256, 256, tex[TEX_OBJ4].Vram, GS_PSM_T4, 4, GS_CLUT_NONE);
             Send(tex[TEX_OBJ8].Mem, 128, 256, tex[TEX_OBJ8].Vram, GS_PSM_T8, 2, GS_CLUT_NONE);
         }
+        Send(tex[TEX_OBJ4_LO].Mem, 256, 128, tex[TEX_OBJ4_LO].Vram, GS_PSM_T4, 4, GS_CLUT_NONE);
+        Send(tex[TEX_OBJ4_HI].Mem, 256, 128, tex[TEX_OBJ4_HI].Vram, GS_PSM_T4, 4, GS_CLUT_NONE);
         gObjRow0 = 32; gObjRow1 = 0;
     }
     for (int i = 0; i < 4; i++)
@@ -521,6 +526,7 @@ static void ClampRegion(const float *u, const float *v, int n, int force)
 void BeQuad(int id, int clut, float x, float y, float w, float h, float u0, float v0, float u1, float v1, int alpha, int shade)
 {
     if (!gBeDbg[id < 4 ? 0 : 1]) return;
+    if (id == TEX_OBJ4) { if (v0 >= 127.5f && v1 >= 127.5f) { id = TEX_OBJ4_HI; v0 -= 128; v1 -= 128; } else id = TEX_OBJ4_LO; }
     { float uu[2] = {u0, u1}, vv[2] = {v0, v1}; ClampRegion(uu, vv, 2, CLAMP_FORCE); }   /* sempre: com escala fracionaria o GS le 1 texel alem da borda (linha fina) */
     if (sObjPad && id >= TEX_OBJ4)
     {
