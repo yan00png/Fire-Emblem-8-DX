@@ -187,7 +187,8 @@ static void InitTex(int id, int w, int h, int psm, int tbw, void *mem)
     t->ClutPSM = GS_PSM_CT16; t->ClutStorageMode = GS_CLUT_STORAGE_CSM1;
     t->Filter = sFilter ? GS_FILTER_LINEAR : GS_FILTER_NEAREST;
     t->Mem = mem;
-    t->Vram = VramAlloc(w, h, psm);
+    /* v70: o atlas T4 256x256 pode ter sido subdimensionado pelo gsKit (metade de baixo sobrepondo outra textura): reserva o dobro */
+    t->Vram = VramAlloc(w, (id == TEX_OBJ4 || id == TEX_OBJ8) ? h * 2 : h, psm);
 }
 
 static void VideoTeardown(void)
