@@ -251,10 +251,23 @@ static void PortFrame(void)
             /* START sozinho so chega ao jogo depois de 3 quadros (da tempo de apertar SELECT para abrir o menu) */
             if (raw & (1u << PS2B_START)) { if (sStartHold < 3) { sStartHold++; k |= 0x0008; } } else sStartHold = 0;
         }
+#ifdef KEYFILE
+        {   /* teste: save/keys.txt = "<mascara GBA ativa-alta hex> <seq>"; aplica 4 quadros quando seq muda */
+            static int sSeq = -1, sHold; static unsigned sMask;
+            if ((sFrameNo % 6) == 0) { FILE *f = fopen("host:save/keys.txt", "r"); if (f) { unsigned m; int q; if (fscanf(f, "%x %d", &m, &q) == 2 && q != sSeq) { if (sSeq >= 0) { sMask = m; sHold = 4; } sSeq = q; } fclose(f); } }
+            if (sHold > 0) { k &= ~sMask; sHold--; }
+        }
+#endif
 #ifdef AUTOKEY
         if (sFrameNo > 2400 && (sFrameNo % 120) < 4) k &= ~0x0008;           // START
         if (sFrameNo > 2400 && ((sFrameNo + 60) % 120) < 4) k &= ~0x0001;    // A
 #endif
+        {   /* teste: L2+R2 juntos = proximo modo de diagnostico do renderizador (quadradinhos brancos no canto = numero do modo) */
+            extern int gPortFx; static int sPrev;
+            int both = (raw & (1u << PS2B_L2)) && (raw & (1u << PS2B_R2));
+            if (both && !sPrev) gPortFx = (gPortFx + 1) % 7;
+            sPrev = both;
+        }
         GbaIoWrite16(0x130, k);   // KEYINPUT
     }
 }

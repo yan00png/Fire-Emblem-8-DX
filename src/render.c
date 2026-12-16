@@ -1,3 +1,4 @@
+#include <stdio.h>
 #ifndef HB_OFF
 #define HB_OFF 0
 #endif
@@ -113,6 +114,7 @@ static uint16_t RegAt(int k, int y) { return sHbOn ? sLn[y][k] : Io16(kHbOff[k])
 static int sBy0 = 0, sBy1 = 160;
 
 
+int gPortFx;
 static uint8_t sOw[160][240];
 static int BuildObjMask(uint16_t dispcnt)
 {
@@ -645,6 +647,17 @@ void RenderFrame(void)
 #endif
       if (gPortWideAge < 99) gPortWideAge++; }
     HbSim();
+#ifdef KEYFILE
+    {   static int fr; if ((++fr % 60) == 0 && sHbOn) {
+        FILE *f = fopen("host:save/hb.txt", "w");
+        if (f) {
+            fprintf(f, "frame %d dispcnt=%04X\n", fr, Io16(0));
+            for (int k = 0; k < HBN; k++) { int ch = 0; for (int y = 1; y < 160; y++) if (sLn[y][k] != sLn[y - 1][k]) ch++;
+                fprintf(f, "reg%02X: y0=%04X y80=%04X y159=%04X changes=%d\n", kHbOff[k], sLn[0][k], sLn[80][k], sLn[159][k], ch); }
+            for (int y = 0; y < 160; y += 4) fprintf(f, "y%03d: W0H=%04X W0V=%04X BLD=%04X BLA=%04X BLY=%04X B0V=%04X B1V=%04X B2V=%04X B3V=%04X\n", y, sLn[y][HB_W0H], sLn[y][HB_W0V], sLn[y][HB_BLD], sLn[y][HB_BLA], sLn[y][HB_BLY], sLn[y][1], sLn[y][3], sLn[y][5], sLn[y][7]);
+            fclose(f);
+        } } }
+#endif
     BeBeginFrame(*(uint16_t *)gGbaPalram);
     {   /* gradiente de fundo: o DMA de HBlank reescreve a cor 0 da paleta (backdrop) em cada linha */
         uint16_t c;
@@ -673,6 +686,7 @@ void RenderFrame(void)
         if (sHbOn)
             for (int y = 1; y < 160; y++)
                 if (sLn[y][HB_BLD] != sLn[y - 1][HB_BLD] || sLn[y][HB_BLA] != sLn[y - 1][HB_BLA] || sLn[y][HB_BLY] != sLn[y - 1][HB_BLY]) bandY[nb++] = y;
+        if (gPortFx == 5) nb = 1;
         bandY[nb] = 160;
         for (int bi = 0; bi < nb; bi++)
         {
@@ -695,14 +709,16 @@ void RenderFrame(void)
             for (int bg = 3; bg >= 0; bg--)
             {
                 if (!gBgLayer[bg].enabled || (Io16(0x08 + bg * 2) & 3) != prio) continue;
+                if ((gPortFx == 2 && bg == 1) || (gPortFx == 4 && bg == 0) || (gPortFx == 6 && bg >= 2)) continue;
                 int alpha = 128, shade = 128, bit = 1 << bg, bl = 0;
                 if (sEffect == 1 && (sFirst & bit) && (sSecond & sDrawn)) { alpha = sEva * 8; bl = 1; }
+                if (gPortFx == 1) { alpha = 128; bl = 0; }
                 if (sEffect == 3 && (sFirst & bit) && !sFullFade) shade = 128 - sEvy * 8;
                 if (sEffect == 2 && (sFirst & bit) && !sFullFade) shade = 128 + sEvy * 7;   /* aproximacao: modula ate ~2x e satura */
                 if (alpha) { BeBlendAdd(bl && sAdd); DrawBg(bg, alpha, shade); BeBlendAdd(0); }
                 sDrawn |= bit;
             }
-            if (dispcnt & 0x1000) { DrawObjs(prio, (dispcnt >> 6) & 1); sDrawn |= 0x10; }
+            if ((dispcnt & 0x1000) && gPortFx != 3) { DrawObjs(prio, (dispcnt >> 6) & 1); sDrawn |= 0x10; }
         }
         if (sFullFade && sEvy)
         {
@@ -725,5 +741,6 @@ void RenderFrame(void)
         sBy0 = 0; sBy1 = 160;
     }
     BeProfileMark(2, BeCycles() - t2);
+    for (int i = 0; i < gPortFx; i++) BeOverlayRect(200 + i * 6, 2, 4, 4, 1, 128);
     BeEndFrame();
 }
