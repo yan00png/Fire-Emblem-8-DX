@@ -53,9 +53,7 @@ static void ProfileFrame(void)
 
 int gBeDbg[5] = {1, 1, 1, 1, 1}; /* diagnostico: 0 BG, 1 OBJ, 2 afins, 3 overlays */
 static GSGLOBAL *gs;
-#define TEX_OBJ4_LO (TEX_SCRATCH0 + MAX_SCRATCH)
-#define TEX_OBJ4_HI (TEX_SCRATCH0 + MAX_SCRATCH + 1)
-static GSTEXTURE tex[TEX_SCRATCH0 + MAX_SCRATCH + 2];
+static GSTEXTURE tex[TEX_SCRATCH0 + MAX_SCRATCH];
 static u32 clutVram[NUM_CLUTS];
 static u8 *scratchMem[MAX_SCRATCH];
 static float ox, oy, SX = 2.5f, SY = 2.5f;       /* origem e escala do jogo, em unidades do framebuffer */
@@ -121,7 +119,7 @@ static void ApplyFilter(void)
 {
     sObjLinear = sFilterSel == 1 || sFilterSel == 2;
     sObjPad = sFilterSel == 2;
-    for (int i = 0; i < TEX_SCRATCH0 + MAX_SCRATCH + 2; i++)
+    for (int i = 0; i < TEX_SCRATCH0 + MAX_SCRATCH; i++)
     {
         int lin = i < 4 ? sFilter : sObjLinear;   /* 0-3 = camadas de fundo; o resto = sprites */
         tex[i].Filter = lin ? GS_FILTER_LINEAR : GS_FILTER_NEAREST;
@@ -189,7 +187,6 @@ static void InitTex(int id, int w, int h, int psm, int tbw, void *mem)
     t->ClutPSM = GS_PSM_CT16; t->ClutStorageMode = GS_CLUT_STORAGE_CSM1;
     t->Filter = sFilter ? GS_FILTER_LINEAR : GS_FILTER_NEAREST;
     t->Mem = mem;
-    /* v70: o atlas T4 256x256 pode ter sido subdimensionado pelo gsKit (metade de baixo sobrepondo outra textura): reserva o dobro */
     t->Vram = VramAlloc(w, h, psm);
 }
 
@@ -269,9 +266,6 @@ static void VideoSetup(int mode)
     for (int i = 0; i < 4; i++) InitTex(i, LAYER_STRIDE, LAYER_STRIDE, GS_PSM_T8, LAYER_STRIDE / 64, gBgLayer[i].pix);
     InitTex(TEX_OBJ4, 256, 256, GS_PSM_T4, 4, gObjAtlas4);
     InitTex(TEX_OBJ8, 128, 256, GS_PSM_T8, 2, gObjAtlas8);
-    /* v71: o atlas T4 vai ao GS em duas texturas de 256x128, cada uma com sua propria VRAM (a de 256x256 perdia a metade de baixo no PS2 real) */
-    InitTex(TEX_OBJ4_LO, 256, 128, GS_PSM_T4, 4, gObjAtlas4);
-    InitTex(TEX_OBJ4_HI, 256, 128, GS_PSM_T4, 4, gObjAtlas4 + 256 * 128 / 2);
     for (int i = 0; i < MAX_SCRATCH; i++)
     {
         if (!scratchMem[i]) scratchMem[i] = memalign(128, 64 * 64);
@@ -385,21 +379,6 @@ static void SendBand(u8 *mem, int w, int y0, int h, u32 tbp, u32 psm, u32 tbw, i
     dma_channel_wait(DMA_CHANNEL_GIF, 0);
 }
 
-
-/* v65: TEXFLUSH. O GS real mantem as texturas em cache e nao a invalida quando a VRAM e reescrita por transferencia (host->local): sem
- * TEXFLUSH o desenho pode usar o conteudo ANTIGO do atlas de sprites (o PCSX2 nao tem essa cache, por isso la nao aparece). */
-static u64 sTfPkt[6] __attribute__((aligned(64)));
-static void SendTexFlush(void)
-{
-    u64 *base = (u64 *)((u32)sTfPkt | 0x20000000);
-    base[0] = 2ull | (7ull << 28); base[1] = 0;                          /* DMA tag END, 2 qw */
-    base[2] = 1ull | (1ull << 15) | (1ull << 60); base[3] = 0xEull;      /* GIF tag PACKED, NREG=1 (A+D), NLOOP=1, EOP */
-    base[4] = 0; base[5] = 0x3F;                                         /* TEXFLUSH */
-    dma_channel_wait(DMA_CHANNEL_GIF, 0);
-    dma_channel_send_chain(DMA_CHANNEL_GIF, sTfPkt, 0, 0, 0);
-    dma_channel_wait(DMA_CHANNEL_GIF, 0);
-}
-
 /* No 1080i a lista de desenho e alternada entre duas filas e reenviada por passada: um upload so vale se estiver
  * em varias filas seguidas. Por isso, no hires, cada "sujo" gera REP reenvios nos quadros seguintes. */
 #define HIRES_REP 4
@@ -409,10 +388,6 @@ void BeSync(void)
     FlushCache(0);
     if (!gBeDbg[4]) { gPalDirty = 0; gObjDirty = 0; for (int i = 0; i < 4; i++) gBgLayer[i].dirty = 0; return; }
     int pal = gPalDirty, obj = gObjDirty;
-    static int sObjAge; static int sObjFull;
-    /* v58: reenvio completo do atlas de OBJ a cada 16 quadros: cura um envio por faixa que tenha chegado errado ao GS (PS2 real) */
-    sObjFull = 0;
-    if (++sObjAge >= 16) { sObjAge = 0; obj = 1; sObjFull = 1; }
     if (sForceUpload > 0) { sForceUpload--; pal = obj = 1; for (int i = 0; i < 4; i++) GfxMarkAll(&gBgLayer[i]); GfxMarkObjAll(); }
     if (sHires)
     {
@@ -433,16 +408,16 @@ void BeSync(void)
     if (obj)
     {
         int r0 = gObjRow0, r1 = gObjRow1;
-        if (!sHires && r1 > r0 && sBand && !sObjFull)
+        if (!sHires && r1 > r0 && sBand)
         {
+            SendBand((u8 *)tex[TEX_OBJ4].Mem + r0 * 8 * 128, 256, r0 * 8, (r1 - r0) * 8, tex[TEX_OBJ4].Vram, GS_PSM_T4, 4, 4);
             SendBand((u8 *)tex[TEX_OBJ8].Mem + r0 * 8 * 128, 128, r0 * 8, (r1 - r0) * 8, tex[TEX_OBJ8].Vram, GS_PSM_T8, 2, 8);
         }
         else
         {
+            Send(tex[TEX_OBJ4].Mem, 256, 256, tex[TEX_OBJ4].Vram, GS_PSM_T4, 4, GS_CLUT_NONE);
             Send(tex[TEX_OBJ8].Mem, 128, 256, tex[TEX_OBJ8].Vram, GS_PSM_T8, 2, GS_CLUT_NONE);
         }
-        Send(tex[TEX_OBJ4_LO].Mem, 256, 128, tex[TEX_OBJ4_LO].Vram, GS_PSM_T4, 4, GS_CLUT_NONE);
-        Send(tex[TEX_OBJ4_HI].Mem, 256, 128, tex[TEX_OBJ4_HI].Vram, GS_PSM_T4, 4, GS_CLUT_NONE);
         gObjRow0 = 32; gObjRow1 = 0;
     }
     for (int i = 0; i < 4; i++)
@@ -463,7 +438,6 @@ void BeSync(void)
             Send(tex[i].Mem, LAYER_STRIDE, L->hPx, tex[i].Vram, GS_PSM_T8, LAYER_STRIDE / 64, GS_CLUT_NONE);
         L->dirty = 0; L->dy0 = 1 << 20; L->dy1 = 0;
     }
-    if (!sHires) SendTexFlush();   /* v65 */
     FlushCache(0);   /* tambem fora do hires: ClutFx escreve nos buffers de paleta (cache) DEPOIS do flush do inicio; o DMA le a RAM */
 }
 
@@ -526,7 +500,6 @@ static void ClampRegion(const float *u, const float *v, int n, int force)
 void BeQuad(int id, int clut, float x, float y, float w, float h, float u0, float v0, float u1, float v1, int alpha, int shade)
 {
     if (!gBeDbg[id < 4 ? 0 : 1]) return;
-    if (id == TEX_OBJ4) { if (v0 >= 127.5f && v1 >= 127.5f) { id = TEX_OBJ4_HI; v0 -= 128; v1 -= 128; } else id = TEX_OBJ4_LO; }
     { float uu[2] = {u0, u1}, vv[2] = {v0, v1}; ClampRegion(uu, vv, 2, CLAMP_FORCE); }   /* sempre: com escala fracionaria o GS le 1 texel alem da borda (linha fina) */
     if (sObjPad && id >= TEX_OBJ4)
     {

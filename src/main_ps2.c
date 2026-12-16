@@ -132,12 +132,6 @@ static void PortFrame(void)
     if (h && (ie & 1) && (ime & 1)) h();
     struct LcdState lcd; LcdDecode(&lcd);
     sFrameNo++;
-    if ((sFrameNo % 300) == 150) { extern void Ps2Crash_FlushFixLog(void); Ps2Crash_FlushFixLog(); }
-#ifdef FE8_GAME
-    if ((sFrameNo % 300) == 200) { extern void Ps2SheetFlush(void); Ps2SheetFlush(); }
-    if ((sFrameNo % 300) == 250) { extern void Ps2OamFlush(void); Ps2OamFlush(); }
-    if (0 && (sFrameNo % 20) == 10) { extern void Ps2OamRender(void); Ps2OamRender(); }
-#endif
 #ifdef FE8_GAME
     if (sFrameNo == 180)      /* dump dos textos originais: crie save/dump_msgs.flag e inicie o jogo */
     {
@@ -250,12 +244,6 @@ static void PortFrame(void)
 #ifdef MENUTEST
         if (sFrameNo > 1500 && sFrameNo < 1510) raw |= (1u<<PS2B_START)|(1u<<PS2B_SELECT);
 #endif
-        {   /* v64 teste: L2+R2 juntos trocam o modo de desenho dos sprites (0 normal, 1 sem janelas, 2 opaco, 3 por cima de tudo) */
-            extern int gPortObjTest; static int sCombo;
-            int c = (raw & (1u << PS2B_L2)) && (raw & (1u << PS2B_R2));
-            if (c && !sCombo) { gPortObjTest = (gPortObjTest + 1) % 11; Ps2Log("objtest=%d", gPortObjTest); }
-            sCombo = c;
-        }
         if ((raw & (1u << PS2B_START)) && (raw & (1u << PS2B_SELECT))) { sStartHold = 0; MenuRun(); k = 0x03FF; }
         else
         {
@@ -328,142 +316,3 @@ int main(int argc, char **argv)
 #endif
     return 0;
 }
-
-#ifdef FE8_GAME
-/* diagnostico v57: registra (origem, tamanho, crc da folha descomprimida, crc do que esta na VRAM) de cada folha de sprites da demo */
-extern void Ps2Cfg_Write(const char *, const void *, int);
-static struct { unsigned src, sz, crc, vcrc, n; } sSh[48];
-static int sShN, sShDirty;
-unsigned sLastSrc, sLastCrc, sLastLog; const void *sLastBuf;
-static unsigned Fnv(const unsigned char *p, int n) { unsigned h = 2166136261u; while (n-- > 0) h = (h ^ *p++) * 16777619u; return h; }
-void Ps2SheetLog(const void *src, const void *buf, const void *vram)
-{
-    unsigned sz = (*(const unsigned *)src) >> 8, crc = Fnv((const unsigned char *)buf, 0x2000), vc = Fnv((const unsigned char *)vram, 0x2000);
-    sLastSrc = (unsigned)src; sLastCrc = crc; sLastBuf = buf; sLastLog++;
-    for (int i = 0; i < sShN; i++)
-        if (sSh[i].src == (unsigned)src && sSh[i].crc == crc && sSh[i].vcrc == vc) { sSh[i].n++; return; }
-    if (sShN >= 48) return;
-    sSh[sShN].src = (unsigned)src; sSh[sShN].sz = sz; sSh[sShN].crc = crc; sSh[sShN].vcrc = vc; sSh[sShN].n = 1; sShN++; sShDirty = 1;
-}
-void Ps2SheetFlush(void)
-{
-    if (!sShDirty) return;
-    sShDirty = 0;
-    static char b[48 * 64 + 16]; int l = 0;
-    for (int i = 0; i < sShN; i++) l += snprintf(b + l, 64, "src=%08X sz=%X crc=%08X vram=%08X n=%u\n", sSh[i].src, sSh[i].sz, sSh[i].crc, sSh[i].vcrc, sSh[i].n);
-    Ps2Cfg_Write("sheets.txt", b, l);
-}
-#endif
-
-#ifdef FE8_GAME
-/* v59 diagnostico: dados estaticos das animacoes da demo + retrato do OAM/IO atual (save/oam.txt) */
-static struct { unsigned scr, pool, c1, c2, n; } sAn[48];
-static int sAnN, sAnDirty;
-void Ps2AnimLog(const void *scr, const void *pool)
-{
-    if (!scr || !pool) return;
-    unsigned c1 = 0, c2 = Fnv((const unsigned char *)pool, 0x57F0);
-    for (int i = 0; i < sAnN; i++) if (sAn[i].scr == (unsigned)scr && sAn[i].pool == (unsigned)pool && sAn[i].c1 == c1 && sAn[i].c2 == c2) { sAn[i].n++; return; }
-    if (sAnN >= 48) return;
-    sAn[sAnN].scr = (unsigned)scr; sAn[sAnN].pool = (unsigned)pool; sAn[sAnN].c1 = c1; sAn[sAnN].c2 = c2; sAn[sAnN].n = 1; sAnN++; sAnDirty = 1;
-}
-static char sNote[2048]; static int sNoteL;
-static struct { int mode; unsigned img, off, sd, anim, dimg; } sC0D[6]; static unsigned sC0Dn;
-void Ps2C0D(int mode, const void *img, unsigned off, const void *sd, const void *anim, const void *dimg)
-{
-    int k = sC0Dn++ % 6; sC0D[k].mode = mode; sC0D[k].img = (unsigned)img; sC0D[k].off = off; sC0D[k].sd = (unsigned)sd; sC0D[k].anim = (unsigned)anim; sC0D[k].dimg = (unsigned)dimg;
-}
-void Ps2AnimScr(int idx, const void *anim)
-{
-    const unsigned char *a = (const unsigned char *)anim;
-    const unsigned *cur = *(const unsigned *const *)(a + 0x20), *st = *(const unsigned *const *)(a + 0x24);
-    if (!cur || sNoteL > 1500) return;
-    sNoteL += snprintf(sNote + sNoteL, 150, "SCR%d st=%04X tm=%d s2=%04X idx=%d img=%08X:", idx, *(const unsigned short *)a, *(const short *)(a + 6), *(const unsigned short *)(a + 0xC), (int)(cur - st), *(const unsigned *)(a + 0x28));
-    for (int k = -6; k < 14; k++) sNoteL += snprintf(sNote + sNoteL, 12, " %08X", cur[k]);
-    sNote[sNoteL++] = '\n';
-}
-void Ps2AnimNote(int idx, const void *sd, const void *pool, int x, int y)
-{
-    const unsigned *w = (const unsigned *)sd;
-    if (idx == 0) sNoteL = 0;
-    if (!sd || !pool || sNoteL > 1500) return;
-    sNoteL += snprintf(sNote + sNoteL, 110, "ANIM%d off=%X x=%d y=%d poolcrc=%08X w: %08X %08X %08X %08X %08X %08X\n", idx, (unsigned)sd - (unsigned)pool, x, y, Fnv((const unsigned char *)pool, 0x57F0), w[0], w[1], w[2], w[3], w[4], w[5]);
-}
-void Ps2OamDump(const char *name)
-{
-    static char b[12288]; int l = 0;
-    const unsigned short *io = (const unsigned short *)gGbaIo, *o = (const unsigned short *)gGbaOam;
-    l += snprintf(b + l, 200, "IO: dispcnt=%04X bldcnt=%04X bldalpha=%04X bldy=%04X winin=%04X winout=%04X win0h=%04X win1h=%04X win0v=%04X win1v=%04X bg0=%04X bg1=%04X bg2=%04X bg3=%04X\n", io[0], io[0x28], io[0x29], io[0x2A], io[0x24], io[0x25], io[0x20], io[0x21], io[0x22], io[0x23], io[4], io[5], io[6], io[7]);
-    for (int i = 0; i < 128 && l < 7000; i++)
-    {
-        unsigned a0 = o[i * 4], a1 = o[i * 4 + 1], a2 = o[i * 4 + 2];
-        if (!((a0 >> 8) & 1) && ((a0 >> 9) & 1)) continue;
-        l += snprintf(b + l, 60, "%d: %04X %04X %04X\n", i, a0, a1, a2);
-    }
-    { const unsigned short *pal = (const unsigned short *)gGbaPalram + 256; for (int bk = 0; bk < 16 && l < 7000; bk++) { l += snprintf(b + l, 12, "PAL%X:", bk); for (int c = 0; c < 16; c++) l += snprintf(b + l, 8, " %04X", pal[bk * 16 + c]); b[l++] = '\n'; } }
-    for (int k = 0; k < sNoteL && l < 11000; k++) b[l++] = sNote[k];
-    Ps2Cfg_Write(name, b, l);
-}
-void Ps2OamRender(void)
-{
-    extern int gDbgObj[6];
-    const unsigned short *o = (const unsigned short *)gGbaOam;
-    int reel = 0;
-    for (int i = 0; i < 128; i++) { unsigned a2 = o[i * 4 + 2]; if ((a2 & 0x3FF) >= 0x380 && (a2 >> 12) >= 0xA && !((o[i * 4] >> 8 & 3) == 2) && (o[i * 4] & 0xFF) < 160) reel = 1; }
-    if (!reel) return;
-    static char sv[16]; (void)sv;
-    sNoteL = 0;
-    sNoteL += snprintf(sNote, 120, "RENDER body: oam=%d prio=%d pre-cull=%d post-cull=%d draw=%d\n", gDbgObj[0], gDbgObj[1], gDbgObj[2], gDbgObj[3], gDbgObj[4]);
-    if (sC0Dn)
-    {
-        const unsigned *pl = (const unsigned *)sC0D[(sC0Dn - 1) % 6].sd;
-        Ps2AnimScr(0, (const void *)sC0D[(sC0Dn - 1) % 6].anim);
-        sNoteL += snprintf(sNote + sNoteL, 130, "POOLW: %08X %08X %08X %08X %08X %08X %08X %08X %08X\n", pl[0], pl[1], pl[2], pl[3], pl[4], pl[5], pl[6], pl[7], pl[8]);
-    }
-    sNoteL += snprintf(sNote + sNoteL, 60, "C0D count=%u\n", sC0Dn);
-    for (int k = 0; k < 6 && k < (int)sC0Dn; k++) sNoteL += snprintf(sNote + sNoteL, 100, "C0D mode=%d img=%08X off=%X sd=%08X anim=%08X desc_img=%08X\n", sC0D[k].mode, sC0D[k].img, sC0D[k].off, sC0D[k].sd, sC0D[k].anim, sC0D[k].dimg);
-    for (int i = 0; i < sAnN && sNoteL < 1000; i++)
-    {
-        unsigned now = Fnv((const unsigned char *)sAn[i].pool, 0x57F0);
-        sNoteL += snprintf(sNote + sNoteL, 70, "POOL%d %08X now=%08X load=%08X%s\n", i, sAn[i].pool, now, sAn[i].c2, now != sAn[i].c2 ? " CHANGED" : "");
-    }
-    {   extern unsigned sLastSrc, sLastCrc, sLastLog; extern const void *sLastBuf;
-        unsigned vc = 0, bc = 0, h = 2166136261u; const unsigned char *vv = gGbaVram + 0x10000 + 0x180 * 32; int k;
-        for (k = 0; k < 0x2000; k++) h = (h ^ vv[k]) * 16777619u; vc = h; h = 2166136261u;
-        if (sLastBuf) for (k = 0; k < 0x2000; k++) h = (h ^ ((const unsigned char *)sLastBuf)[k]) * 16777619u; bc = h;
-        sNoteL += snprintf(sNote + sNoteL, 120, "SHEET last_src=%08X last_crc=%08X buf_now=%08X vram_now=%08X loads=%u\n", sLastSrc, sLastCrc, bc, vc, sLastLog);
-    }
-    {   /* v72: pecas do corpo (pal 2, tiles 0x180-0x27F): bytes != 0 na VRAM do GBA e no atlas do GS, no momento do desenho */
-        static const unsigned char SZ[3][4][2] = { {{1,1},{2,2},{4,4},{8,8}}, {{2,1},{4,1},{4,2},{8,4}}, {{1,2},{1,4},{2,4},{4,8}} };
-        for (int i = 0; i < 128 && sNoteL < 1700; i++)
-        {
-            unsigned a0 = o[i * 4], a1 = o[i * 4 + 1], a2 = o[i * 4 + 2];
-            unsigned t = a2 & 0x3FF, sh = a0 >> 14, sz = a1 >> 14;
-            if (sh > 2 || (a0 >> 8 & 3) == 2 || (a2 >> 12) != 2 || t < 0x180 || t > 0x27F) continue;
-            int w = SZ[sh][sz][0], h = SZ[sh][sz][1], nv = 0, na = 0, tot = 0;
-            for (int ty = 0; ty < h; ty++) for (int tx = 0; tx < w; tx++)
-            {
-                unsigned tn = t + ty * 32 + tx;
-                if (tn > 0x3FF) continue;
-                const unsigned char *v = gGbaVram + 0x10000 + tn * 32, *at = gObjAtlas4 + ((tn >> 5) * 8) * 128 + (tn & 31) * 4;
-                for (int r = 0; r < 8; r++) for (int c = 0; c < 4; c++) { nv += v[r * 4 + c] != 0; na += at[r * 128 + c] != 0; tot++; }
-            }
-            sNoteL += snprintf(sNote + sNoteL, 60, "BODY%d t=%03X %dx%d vram_nz=%d atlas_nz=%d/%d\n", i, t, w, h, nv, na, tot);
-        }
-    }
-    Ps2OamDump("oamr.txt");
-    if (gDbgObj[0] == 0 || gDbgObj[4] < gDbgObj[1]) Ps2OamDump("oamr_bad.txt");   /* cena com sprite do corpo ausente/descartado: fica guardada */
-}
-void Ps2OamFlush(void)
-{
-    Ps2OamDump("oam.txt");
-    if (sAnDirty)
-    {
-        static char c[48 * 64 + 16]; int m = 0;
-        sAnDirty = 0;
-        for (int i = 0; i < sAnN; i++) m += snprintf(c + m, 64, "scr=%08X pool=%08X c1=%08X c2=%08X n=%u\n", sAn[i].scr, sAn[i].pool, sAn[i].c1, sAn[i].c2, sAn[i].n);
-        Ps2Cfg_Write("anims.txt", c, m);
-    }
-}
-#endif
-

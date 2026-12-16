@@ -183,11 +183,9 @@ static void EmitOutside(int xa, int xb, int ya, int yb, int mOut, int mObj)
     }
 }
 
-extern int gPortObjTest;
 static void BuildWindows(uint16_t dispcnt)
 {
     sNCell = 0; sWinOn = 0;
-    if (gPortObjTest == 6) return;   /* v69: teste, janelas desligadas */
     int w0 = (dispcnt >> 13) & 1, w1 = (dispcnt >> 14) & 1;
     int wo = (dispcnt >> 15) & 1;
     if (wo) wo = BuildObjMask(dispcnt);
@@ -257,10 +255,9 @@ static int WinAnyLayer(int layer)
 }
 
 /* BeQuad com recorte pelas janelas. layer: 0-3 = BG, 4 = OBJ */
-int gPortObjTest;
 static void Q(int layer, int tex, int clut, float x, float y, float w, float h, float u0, float v0, float u1, float v1, int alpha, int shade)
 {
-    if (!sWinOn || (layer == 4 && gPortObjTest == 1))
+    if (!sWinOn)
     {
         if (sBy0 == 0 && sBy1 == 160) { BeQuad(tex, clut, x, y, w, h, u0, v0, u1, v1, alpha, shade); return; }
         float cy0 = y > sBy0 ? y : sBy0, cy1 = y + h < sBy1 ? y + h : sBy1;
@@ -477,18 +474,13 @@ static void ObjRow(int is8, int idx, int wT, int hf, int vf, float x, float y, i
     }
 }
 
-int gDbgObj[6];
 static void DrawObjs(int prio, int oneD)
 {
     const uint16_t *oam = (const uint16_t *)gGbaOam;
-    if (prio == 3 || gPortObjTest == 3) { if (prio == 3) for (int k = 0; k < 6; k++) gDbgObj[k] = 0; }
     for (int i = 127; i >= 0; i--)
     {
         uint16_t a0 = oam[i * 4], a1 = oam[i * 4 + 1], a2 = oam[i * 4 + 2];
-        int dbgBody = ((a2 >> 12) == 2 && (a2 & 0x3FF) >= 0x180 && (a2 & 0x3FF) < 0x280 && (a0 >> 8 & 3) != 2 && (a0 & 0xFF) < 160);
-        if (dbgBody) gDbgObj[0]++;
         if (((a2 >> 10) & 3) != prio) continue;
-        if (dbgBody) gDbgObj[1]++;
         int aff = (a0 >> 8) & 1, dbl = (a0 >> 9) & 1, mode = (a0 >> 10) & 3;
         if (!aff && dbl) continue;       /* desligado */
         if (mode == 2) continue;         /* janela de OBJ: nao desenha, vira mascara (BuildObjMask) */
@@ -502,23 +494,17 @@ static void DrawObjs(int prio, int oneD)
         if (PORT_MZM_HUD && i < gPortHudOamCount && sWs) ox += ox < 120 ? -sWs : sWs;
         int bw = wT * 8 << (aff & dbl), bh = hT * 8 << (aff & dbl);
         int wsPad = sWs;
-        if (gPortObjTest == 4) BeOverlayRect(ox, oy, bw, bh, 1, 20 + (hT > 1 ? 30 : 0));   /* v67: marca cada peca (mais clara se tem 2+ linhas de tiles), antes do descarte */
-        if (dbgBody) gDbgObj[2]++;
         if (ox >= 240 + wsPad || oy >= 160 || ox + bw <= -wsPad || oy + bh <= 0) continue;
-        if (dbgBody) gDbgObj[3]++;
 
         int alpha = 128, shade = 128, bl = 0;
         if (mode == 1 && (sSecond & sDrawn)) { alpha = sEva * 8; bl = 1; }
         else if (sEffect == 1 && (sFirst & 0x10) && (sSecond & sDrawn)) { alpha = sEva * 8; bl = 1; }
         if (sEffect == 3 && (sFirst & 0x10) && !sFullFade) shade = 128 - sEvy * 8;
         if (sEffect == 2 && (sFirst & 0x10) && !sFullFade) shade = 128 + sEvy * 7;
-        if (gPortObjTest == 2) { alpha = 128; shade = 128; bl = 0; }
         if (!alpha) continue;
-        if (dbgBody) gDbgObj[4]++;
         BeBlendAdd(bl && sAdd);
         int base = a2 & 0x3FF, bank = a2 >> 12;
         int clut = is8 ? CLUT_OBJ8 : CLUT_OBJ4(bank);
-        if (gPortObjTest == 5 && !is8) clut = CLUT_OBJ4(0);   /* v66: forca outra paleta (testa se o CLUT do banco esta ruim) */
 
         if (!aff)
         {
@@ -709,7 +695,6 @@ void RenderFrame(void)
             for (int bg = 3; bg >= 0; bg--)
             {
                 if (!gBgLayer[bg].enabled || (Io16(0x08 + bg * 2) & 3) != prio) continue;
-                if (gPortObjTest == 7 + bg) continue;   /* v69: teste, esconde a camada de fundo bg */
                 int alpha = 128, shade = 128, bit = 1 << bg, bl = 0;
                 if (sEffect == 1 && (sFirst & bit) && (sSecond & sDrawn)) { alpha = sEva * 8; bl = 1; }
                 if (sEffect == 3 && (sFirst & bit) && !sFullFade) shade = 128 - sEvy * 8;
@@ -717,9 +702,8 @@ void RenderFrame(void)
                 if (alpha) { BeBlendAdd(bl && sAdd); DrawBg(bg, alpha, shade); BeBlendAdd(0); }
                 sDrawn |= bit;
             }
-            if ((dispcnt & 0x1000) && gPortObjTest != 3) { DrawObjs(prio, (dispcnt >> 6) & 1); sDrawn |= 0x10; }
+            if (dispcnt & 0x1000) { DrawObjs(prio, (dispcnt >> 6) & 1); sDrawn |= 0x10; }
         }
-        if ((dispcnt & 0x1000) && gPortObjTest == 3) for (int prio = 3; prio >= 0; prio--) DrawObjs(prio, (dispcnt >> 6) & 1);
         if (sFullFade && sEvy)
         {
             int pad = sWs;

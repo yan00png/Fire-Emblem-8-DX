@@ -416,60 +416,8 @@ sub1("src/opinfo.c", "        Decompress((gUnknown_08A2F2C0[*str] != NULL) ? gUn
         Decompress((gUnknown_08A2F2C0[*str] != NULL) ? gUnknown_08A2F2C0[*str] : gUnknown_08A2F2C0['X'], gGenericBuffer);
 #endif""")
 
-# --- demo das classes (PS2 real): o sprite parado perdia partes porque a folha de sprites so era enviada uma vez (quando muda).
-# Se esse envio se perder, nunca era refeito. Reenvia a folha atual a cada 32 quadros ---
-sub1("src/banim-ekrmainmini.c", "    EkrMainMini_ExecCommands(desc, desc->anim1);\n    EkrMainMini_ExecCommands(desc, desc->anim2);\n\n    return;",
-"""    EkrMainMini_ExecCommands(desc, desc->anim1);
-    EkrMainMini_ExecCommands(desc, desc->anim2);
-
-#ifdef _EE
-    if ((GetGameClock() & 31) == 7)
-    {
-        struct Anim * a;
-        for (a = desc->anim1; a != NULL; a = (a == desc->anim1) ? desc->anim2 : NULL)
-        {
-            if (a->pImgSheet != NULL && a->pImgSheetBuf != NULL && GetAISLayerId(a) == 0)
-            {
-                RegisterAISSheetGraphics(a);
-                desc->img_sheet = a->pImgSheet;
-            }
-        }
-    }
-#endif
-    return;""")
-
-# --- v57 diagnostico: registra crc das folhas de sprites da demo (save/sheets.txt) ---
-sub1("src/banim-ekrmain.c", "    LZ77UnCompWram(anim->pImgSheet, anim->pImgSheetBuf);\n    RegisterDataMove(anim->pImgSheetBuf, mmap, 0x2000);",
-"""    LZ77UnCompWram(anim->pImgSheet, anim->pImgSheetBuf);
-#ifdef _EE
-    { extern void Ps2SheetLog(const void *, const void *, const void *); Ps2SheetLog(anim->pImgSheet, anim->pImgSheetBuf, mmap); }
-#endif
-    RegisterDataMove(anim->pImgSheetBuf, mmap, 0x2000);""")
-
-# --- v59 diagnostico: crc dos scripts/dados de sprite das animacoes da demo ---
-sub1("src/banim-ekrmain.c", "    { extern void Ps2SheetLog(const void *, const void *, const void *); Ps2SheetLog(anim->pImgSheet, anim->pImgSheetBuf, mmap); }",
-"    { extern void Ps2SheetLog(const void *, const void *, const void *); Ps2SheetLog(anim->pImgSheet, anim->pImgSheetBuf, mmap); extern void Ps2AnimLog(const void *, const void *); Ps2AnimLog(anim->pScrStart, anim->pSpriteDataPool); }")
-
-# --- v60 diagnostico: retrato do OAM enquanto a demo das classes roda (save/oamreel.txt) ---
-sub1("src/banim-ekrmainmini.c", "        struct Anim * a;\n        for (a = desc->anim1; a != NULL; a = (a == desc->anim1) ? desc->anim2 : NULL)",
-"""        struct Anim * a;
-        if ((GetGameClock() & 511) == 7) { extern void Ps2OamDump(const char *); Ps2OamDump("oamreel.txt"); }
-        for (a = desc->anim1; a != NULL; a = (a == desc->anim1) ? desc->anim2 : NULL)""")
-
-# --- v61 diagnostico: dados de sprite (OAM data) das animacoes da demo ---
-sub1("src/banim-ekrmainmini.c", '{ extern void Ps2OamDump(const char *); Ps2OamDump("oamreel.txt"); }',
-'{ extern void Ps2OamDump(const char *); extern void Ps2AnimNote(int, const void *, const void *, int, int); Ps2AnimNote(0, desc->anim1->pSpriteData, desc->anim1->pSpriteDataPool, desc->anim1->xPosition, desc->anim1->yPosition); if (desc->anim2) Ps2AnimNote(1, desc->anim2->pSpriteData, desc->anim2->pSpriteDataPool, desc->anim2->xPosition, desc->anim2->yPosition); Ps2OamDump("oamreel.txt"); }')
-
-# --- v62 diagnostico: palavras do script de animacao ao redor de pScrCurrent ---
-sub1("src/banim-ekrmainmini.c", 'Ps2AnimNote(0, desc->anim1->pSpriteData, desc->anim1->pSpriteDataPool, desc->anim1->xPosition, desc->anim1->yPosition);',
-'extern void Ps2AnimScr(int, const void *); Ps2AnimNote(0, desc->anim1->pSpriteData, desc->anim1->pSpriteDataPool, desc->anim1->xPosition, desc->anim1->yPosition); Ps2AnimScr(0, desc->anim1); if (desc->anim2) Ps2AnimScr(1, desc->anim2);')
-
-# v72 diagnostico: C0D (volta a pose parada) registra modo/folha/offset da lista de sprites
-sub1("src/banim-ekrmainmini.c", "        if (desc->img_sheet != anim->pImgSheet)\n        {\n            NewEkrChienCHR(anim);",
-"#ifdef _EE\n        { extern void Ps2C0D(int, const void *, unsigned, const void *, const void *, const void *); Ps2C0D(mode, anim1->pImgSheet, (unsigned)((char *)anim1->pSpriteData - (char *)anim1->pSpriteDataPool), anim1->pSpriteData, anim, desc->img_sheet); }\n#endif\n        if (desc->img_sheet != anim->pImgSheet)\n        {\n            NewEkrChienCHR(anim);")
-
-# v72 CAUSA RAIZ dos sprites parados sumindo no class reel: no GBA gEkrBg0QuakeVec fica em 0x02000038 e o pool de OAM
+# Sprites parados sumindo no class reel (demo): no GBA gEkrBg0QuakeVec fica em 0x02000038 e o pool de OAM
 # (gUnknown_02002038) exatamente 0x2000 bytes depois. No port o linker coloca gEkrBg0QuakeVec 16 bytes mais adiante,
-# entao a folha de sprites (0x2000 bytes) transborda 16 bytes sobre o inicio do pool de OAM, destruindo as primeiras
+# entao a folha de sprites (0x2000 bytes) transbordava 16 bytes sobre o inicio do pool de OAM, destruindo as primeiras
 # pecas do quadro 0 (pose parada). Fixa o buffer a 0x2000 bytes antes do pool, como no GBA.
 sub1("src/opinfo.c", "gOpInfoData.img_buf = &gEkrBg0QuakeVec;", "gOpInfoData.img_buf = (u8 *)gUnknown_02002038 - 0x2000;")
