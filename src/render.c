@@ -115,6 +115,7 @@ static int sBy0 = 0, sBy1 = 160;
 
 
 int gPortFx;
+static int sNbDbg, sDrawnDbg;
 static uint8_t sOw[160][240];
 static int BuildObjMask(uint16_t dispcnt)
 {
@@ -622,6 +623,18 @@ static void HblTestHandler(void)
 static void HblTest(void) { gIRQHandlers[1] = HblTestHandler; *(uint16_t *)(gGbaIo + 4) |= 0x10; }
 #endif
 
+
+/* HUD de diagnostico: valores em hexa desenhados com retangulos (fonte 3x5) */
+static void HudHex(int x, int y, unsigned v, int nd)
+{
+    static const unsigned short F[16] = {0x7B6F,0x2C97,0x73E7,0x73CF,0x5BC9,0x79CF,0x79EF,0x7249,0x7BEF,0x7BCF,0x7BED,0x6BAE,0x7227,0x6B6E,0x79E7,0x79E4};
+    for (int d = 0; d < nd; d++)
+    {
+        unsigned g = F[(v >> ((nd - 1 - d) * 4)) & 15];
+        for (int r = 0; r < 5; r++) for (int c = 0; c < 3; c++)
+            if (g & (1 << (14 - r * 3 - c))) BeOverlayRect(x + d * 9 + c * 2, y + r * 2, 2, 2, 1, 128);
+    }
+}
 void RenderFrame(void)
 {
     { extern void PlatformBeat(void); PlatformBeat(); }   /* batida do vigia de travamento (ps2_crash.c) */
@@ -647,6 +660,16 @@ void RenderFrame(void)
 #endif
       if (gPortWideAge < 99) gPortWideAge++; }
     HbSim();
+#ifdef KEYFILE
+    {   static int fr2; static uint16_t pc, pa, py; static int pd; fr2++;
+        uint16_t c = Io16(0x50), a = Io16(0x52), y = Io16(0x54), d = Io16(0);
+        if (c != pc || a != pa || y != py || d != pd) {
+            pc = c; pa = a; py = y; pd = d;
+            FILE *f = fopen("host:save/bld.txt", "a");
+            if (f) { fprintf(f, "%d disp=%04X bldcnt=%04X alpha=%04X bldy=%04X hbon=%d\n", fr2, d, c, a, y, sHbOn); fclose(f); }
+        }
+    }
+#endif
 #ifdef KEYFILE
     {   static int fr; if ((++fr % 60) == 0 && sHbOn) {
         FILE *f = fopen("host:save/hb.txt", "w");
@@ -688,6 +711,7 @@ void RenderFrame(void)
                 if (sLn[y][HB_BLD] != sLn[y - 1][HB_BLD] || sLn[y][HB_BLA] != sLn[y - 1][HB_BLA] || sLn[y][HB_BLY] != sLn[y - 1][HB_BLY]) bandY[nb++] = y;
         if (gPortFx == 5) nb = 1;
         bandY[nb] = 160;
+        sNbDbg = nb;
         for (int bi = 0; bi < nb; bi++)
         {
         sBy0 = bandY[bi]; sBy1 = bandY[bi + 1];
@@ -716,6 +740,7 @@ void RenderFrame(void)
                 if (sEffect == 3 && (sFirst & bit) && !sFullFade) shade = 128 - sEvy * 8;
                 if (sEffect == 2 && (sFirst & bit) && !sFullFade) shade = 128 + sEvy * 7;   /* aproximacao: modula ate ~2x e satura */
                 if (alpha) { BeBlendAdd(bl && sAdd); DrawBg(bg, alpha, shade); BeBlendAdd(0); }
+                if (bg == 1) sDrawnDbg = sDrawn;
                 sDrawn |= bit;
             }
             if ((dispcnt & 0x1000) && gPortFx != 3) { DrawObjs(prio, (dispcnt >> 6) & 1); sDrawn |= 0x10; }
@@ -742,5 +767,7 @@ void RenderFrame(void)
     }
     BeProfileMark(2, BeCycles() - t2);
     for (int i = 0; i < gPortFx; i++) BeOverlayRect(200 + i * 6, 2, 4, 4, 1, 128);
+    BeOverlayRect(0, 0, 80, 24, 0, 100);
+    HudHex(2, 1, Io16(0x50), 4); HudHex(2, 12, Io16(0x52), 4); HudHex(42, 1, *(uint16_t *)gGbaPalram, 4); HudHex(42, 12, (unsigned)sNbDbg * 16 + (sDrawnDbg & 15), 3);
     BeEndFrame();
 }

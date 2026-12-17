@@ -255,7 +255,7 @@ static void PortFrame(void)
         {   /* teste: save/keys.txt = "<mascara GBA ativa-alta hex> <seq>"; aplica 4 quadros quando seq muda */
             static int sSeq = -1, sHold; static unsigned sMask;
             if ((sFrameNo % 6) == 0) { FILE *f = fopen("host:save/keys.txt", "r"); if (f) { unsigned m; int q; if (fscanf(f, "%x %d", &m, &q) == 2 && q != sSeq) { if (sSeq >= 0) { sMask = m; sHold = 4; } sSeq = q; } fclose(f); } }
-            if (sHold > 0) { k &= ~sMask; sHold--; }
+            if (sHold > 0) { if (sMask & 0x4000) { extern int gPortFx; if (sHold == 4) gPortFx = (gPortFx + 1) % 7; } k &= ~(sMask & 0x3FF); sHold--; }
         }
 #endif
 #ifdef AUTOKEY
