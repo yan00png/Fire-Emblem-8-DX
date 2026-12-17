@@ -115,7 +115,7 @@ static int sBy0 = 0, sBy1 = 160;
 
 
 int gPortFx;
-static int sNbDbg, sDrawnDbg;
+static int sNbDbg, sDrawnDbg, sAlphaDbg;
 static uint8_t sOw[160][240];
 static int BuildObjMask(uint16_t dispcnt)
 {
@@ -740,7 +740,7 @@ void RenderFrame(void)
                 if (sEffect == 3 && (sFirst & bit) && !sFullFade) shade = 128 - sEvy * 8;
                 if (sEffect == 2 && (sFirst & bit) && !sFullFade) shade = 128 + sEvy * 7;   /* aproximacao: modula ate ~2x e satura */
                 if (alpha) { BeBlendAdd(bl && sAdd); DrawBg(bg, alpha, shade); BeBlendAdd(0); }
-                if (bg == 1) sDrawnDbg = sDrawn;
+                if (bg == 1) { sDrawnDbg = sDrawn; sAlphaDbg = alpha * 2 + bl; }
                 sDrawn |= bit;
             }
             if ((dispcnt & 0x1000) && gPortFx != 3) { DrawObjs(prio, (dispcnt >> 6) & 1); sDrawn |= 0x10; }
@@ -767,7 +767,9 @@ void RenderFrame(void)
     }
     BeProfileMark(2, BeCycles() - t2);
     for (int i = 0; i < gPortFx; i++) BeOverlayRect(200 + i * 6, 2, 4, 4, 1, 128);
-    BeOverlayRect(0, 0, 80, 24, 0, 100);
-    HudHex(2, 1, Io16(0x50), 4); HudHex(2, 12, Io16(0x52), 4); HudHex(42, 1, *(uint16_t *)gGbaPalram, 4); HudHex(42, 12, (unsigned)sNbDbg * 16 + (sDrawnDbg & 15), 3);
+    BeOverlayRect(0, 0, 80, 35, 0, 100);
+    HudHex(2, 1, RegAt(HB_BLD, 0), 4); HudHex(42, 1, RegAt(HB_BLA, 0), 4);
+    HudHex(2, 12, RegAt(HB_BLD, 100), 4); HudHex(42, 12, RegAt(HB_BLA, 100), 4);
+    HudHex(2, 23, sAlphaDbg, 3); HudHex(42, 23, (unsigned)sNbDbg * 256 + (sDrawnDbg & 255), 3);
     BeEndFrame();
 }
