@@ -20,7 +20,10 @@ static uint32_t sUpBytes, sUpAcc;   /* bytes enviados ao GS (diagnostico) */
 static uint32_t prof[8], profAcc[8], profSnap[8], profAccP, profSnapP, profAccN, profLastEnd, profFrozen;
 /* slots: 0 cache de camadas, 1 upload de texturas, 2 montagem do desenho, 3 GS+vsync, 4 logica do jogo, 5 sistema (audio/save/vblank cb) */
 uint32_t BeCycles(void) { uint32_t c; __asm__ volatile("mfc0 %0, $9" : "=r"(c)); return c; }
+static uint32_t profFlipEnd, profMaxLogic;
 void BeProfileMark(int slot, uint32_t cycles) { prof[slot] = cycles; }
+/* tempo de logica do jogo = do fim do ultimo flip ate o inicio do proximo RenderFrame */
+void BeProfileLogicStart(void) { uint32_t l = profFlipEnd ? BeCycles() - profFlipEnd : 0; prof[4] = l; if (l > profMaxLogic) profMaxLogic = l; }
 void BeProfileFreeze(int f) { profFrozen = f; }
 float BeProfileMs(int slot) { return MS(profSnap[slot]); }
 float BeProfilePeriodMs(void) { return MS(profSnapP); }
@@ -34,7 +37,7 @@ static void ProfileFrame(void)
         extern const char *Ps2SaveDir(void);
         const char *d = Ps2SaveDir();
         if (d) { char fn[200]; snprintf(fn, sizeof fn, "%s/spike.txt", d); FILE *f = fopen(fn, "a");
-                 if (f) { fprintf(f, "per=%.1f cache=%.2f up=%.2f draw=%.2f kb=%u\n", MS(per), MS(prof[0]), MS(prof[1]), MS(prof[2]), sUpAcc / 1024); fclose(f); } }
+                 if (f) { fprintf(f, "per=%.1f cache=%.2f up=%.2f draw=%.2f logic=%.2f kb=%u\n", MS(per), MS(prof[0]), MS(prof[1]), MS(prof[2]), MS(prof[4]), sUpAcc / 1024); fclose(f); } }
     }
 #endif
 
@@ -45,6 +48,7 @@ static void ProfileFrame(void)
     if (++profAccN >= 30)
     {
         for (int i = 0; i < 8; i++) { profSnap[i] = profAcc[i] / profAccN; profAcc[i] = 0; }
+        profSnap[5] = profMaxLogic; profMaxLogic = 0;   /* slot 5 = pico da logica nos ultimos 30 quadros */
         profSnapP = profAccP / profAccN; profAccP = profAccN = 0;
 #ifdef PROFLOG
         {
@@ -54,7 +58,7 @@ static void ProfileFrame(void)
             {
                 char fn[200]; snprintf(fn, sizeof fn, "%s/prof.txt", d);
                 FILE *f = fopen(fn, "a");
-                if (f) { fprintf(f, "kb=%u per=%.2f cache=%.2f up=%.2f draw=%.2f gs=%.2f logic=%.2f sys=%.2f\n", sUpAcc / 30 / 1024, MS(profSnapP), MS(profSnap[0]), MS(profSnap[1]), MS(profSnap[2]), MS(profSnap[3]), MS(profSnap[4]), MS(profSnap[5])); fclose(f); }
+                if (f) { fprintf(f, "kb=%u per=%.2f cache=%.2f up=%.2f draw=%.2f gs=%.2f logic=%.2f peak=%.2f\n", sUpAcc / 30 / 1024, MS(profSnapP), MS(profSnap[0]), MS(profSnap[1]), MS(profSnap[2]), MS(profSnap[3]), MS(profSnap[4]), MS(profSnap[5])); fclose(f); }
             }
         }
 #endif
@@ -615,6 +619,7 @@ void BeEndFrame(void)
         gsKit_hires_flip(gs);
         sStageIdx ^= 1;
         prof[3] = BeCycles() - tf;
+        profFlipEnd = BeCycles();
         return;
     }
     uint32_t te = BeCycles();
@@ -623,6 +628,7 @@ void BeEndFrame(void)
     uint32_t tf = BeCycles();
     gsKit_sync_flip(gs);
     prof[3] += BeCycles() - tf; /* espera do vsync (nao e trabalho) */
+    profFlipEnd = BeCycles();
 }
 
 

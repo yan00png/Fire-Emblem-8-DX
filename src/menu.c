@@ -353,12 +353,12 @@ static void Draw(void)
     {
         n = 1; labels[0] = "BACK"; vals[0][0] = 0;
         char l[48];
-        static const char *nm[6] = { "GAME LOGIC", "SYSTEM", "LAYER CACHE", "TEXTURE UPLOAD", "DRAW LIST", "GS + VSYNC" };
+        static const char *nm[6] = { "GAME LOGIC", "LOGIC PEAK", "LAYER CACHE", "TEXTURE UPLOAD", "DRAW LIST", "GS + VSYNC" };
         static const int slot[6] = { 4, 5, 0, 1, 2, 3 };
         float busy = 0;
         for (int i = 0; i < 6; i++)
         {
-            float ms = BeProfileMs(slot[i]); if (slot[i] != 3) busy += ms;
+            float ms = BeProfileMs(slot[i]); if (slot[i] != 3 && slot[i] != 5) busy += ms;
             int t = (int)(ms * 100 + 0.5f);
             snprintf(l, sizeof l, "%-15s %2d.%02d", nm[i], t / 100, t % 100);
             Text(px + 14, py + 58 + i * 12, 1, i == 5 ? C_DIM : 0xFFFFFF, l);

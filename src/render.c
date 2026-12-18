@@ -635,6 +635,7 @@ void RenderFrame(void)
 #ifdef HBTEST
     HbTest();
 #endif
+    BeProfileLogicStart();
     uint32_t t0 = BeCycles();
     GfxCacheUpdate();
     BeProfileMark(0, BeCycles() - t0);

@@ -46,6 +46,7 @@ void BeGameToUi(float gx, float gy, int *ux, int *uy);
 uint32_t BeCycles(void);
 void BeProfileMark(int slot, uint32_t cycles);
 void BeProfileFreeze(int f);
+void BeProfileLogicStart(void);
 float BeProfileMs(int slot);
 float BeProfilePeriodMs(void);
 void BeProfileMark(int slot, uint32_t cycles);
