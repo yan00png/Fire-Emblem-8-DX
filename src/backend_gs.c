@@ -28,6 +28,16 @@ float BeProfilePeriodMs(void) { return MS(profSnapP); }
 static void ProfileFrame(void)
 {
     uint32_t now = BeCycles(), per = now - profLastEnd;
+#ifdef PROFLOG
+    if (MS(per) > 22.0f)
+    {
+        extern const char *Ps2SaveDir(void);
+        const char *d = Ps2SaveDir();
+        if (d) { char fn[200]; snprintf(fn, sizeof fn, "%s/spike.txt", d); FILE *f = fopen(fn, "a");
+                 if (f) { fprintf(f, "per=%.1f cache=%.2f up=%.2f draw=%.2f kb=%u\n", MS(per), MS(prof[0]), MS(prof[1]), MS(prof[2]), sUpAcc / 1024); fclose(f); } }
+    }
+#endif
+
     profLastEnd = now;
     if (profFrozen) return;
     for (int i = 0; i < 8; i++) profAcc[i] += prof[i];
