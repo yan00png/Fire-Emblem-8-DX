@@ -71,6 +71,16 @@ s2 = re.sub(r"\(u8 ?\*\) ?(0x08[0-9A-Fa-f]{6})", romconv, s)
 wr("src/opinfo.c", s2)
 print("ponteiros de ROM em opinfo.c:", len(re.findall("gRomSliceOpInfo", s2)))
 
+# --- events_udefs.c: .redas de alguns personagens (cap. 7 e um do cap. final) vem como endereco cru da ROM (0x88b6e28...). No PS2 isso e leitura
+#     em endereco invalido -> posicao (0,0): as unidades iniciais do cap. 7 iam parar na montanha do canto. Aponta para fatias da ROM embutidas. ---
+s = rd("src/events_udefs.c")
+if "gRomSliceUdef7" not in s:
+    s = re.sub(r"\(void \*\) ?0x88b6e([0-9a-f]{2})\b", lambda m: "(void *)(gRomSliceUdef7 + 0x%X)" % (int(m.group(1), 16) - 0x28), s)
+    s = s.replace("(void *)0x88c2964", "(void *)gRomSliceUdefC")
+    s = s.replace('#include "global.h"\n', '#include "global.h"\nextern const u8 gRomSliceUdef7[];\nextern const u8 gRomSliceUdefC[];\n', 1)
+    assert "0x88b6e" not in s
+    wr("src/events_udefs.c", s)
+
 # --- SRAM: base em RAM e rotinas rápidas em C (o original copiava código Thumb para a RAM) ---
 sub1("include/agb_sram.h", "#define CART_SRAM_ADDR 0x0E000000", "#define CART_SRAM_ADDR ((uintptr_t)gGbaSram)")
 s = rd("src/agb_sram.c")
