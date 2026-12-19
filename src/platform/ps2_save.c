@@ -3,6 +3,10 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <stdio.h>
+#include <tamtypes.h>
+#include <kernel.h>
+#include <semaphore.h>
 #include "ps2_common.h"
 #include "ps2_log.h"
 #include "ps2_save.h"
@@ -24,6 +28,7 @@ void Ps2Save_Init(const char *romPath)
     snprintf(sFile, sizeof sFile, "%s/fe8.sav", sDir);
     sOn = 1;
     FILE *f = fopen(sFile, "rb");
+    if (!f) { char tp[184]; snprintf(tp, sizeof tp, "%s/fe8.tmp", sDir); f = fopen(tp, "rb"); }   /* queda no meio da troca */
     if (f) {
         static unsigned char tmp[SAVE_SIZE];
         size_t n = fread(tmp, 1, SAVE_SIZE, f);
@@ -34,23 +39,72 @@ void Ps2Save_Init(const char *romPath)
     memcpy(sShadow, gGbaSram, SAVE_SIZE);
 }
 
-static int Flush(void)
+/* Gravacao assincrona: a thread principal so copia os 64 KB (microssegundos) e acorda a thread de gravacao
+   (prioridade baixa); o I/O bloqueante do cartao/USB nunca trava o jogo. Grava em .tmp e renomeia para que um
+   desligamento no meio da escrita nao corrompa o save anterior. */
+static unsigned char sOut[SAVE_SIZE];
+static volatile int sBusy, sLastOk = 1;
+static int sSema = -1;
+static char sTmp[184];
+static unsigned char sWStack[16 * 1024] __attribute__((aligned(16)));
+extern void *_gp;
+
+static int WriteAll(const char *path)
 {
-    mkdir(sDir, 0777);   // ja existir nao e erro
-    FILE *f = fopen(sFile, "wb");
-    if (!f) { Ps2Log("save: nao consegui abrir %s para gravar", sFile); return 0; }
-    size_t n = fwrite(gGbaSram, 1, SAVE_SIZE, f);
+    FILE *f = fopen(path, "wb");
+    if (!f) return 0;
+    size_t n = fwrite(sOut, 1, SAVE_SIZE, f);
     fclose(f);
-    Ps2Log("save: gravado %s (%u bytes)", sFile, (unsigned)n);
     return n == SAVE_SIZE;
 }
 
-/* Durante a partida (mapa de batalha ativo) o port NAO grava o arquivo de save: as escritas
-   automaticas do jogo (estatisticas pos-batalha, etc.) ficam so na RAM e a gravacao acontece ao
-   sair do mapa (Suspend, fim do capitulo) ou quando o menu de save esta aberto. */
+static void SaveThread(void *arg)
+{
+    (void)arg;
+    for (;;) {
+        WaitSema(sSema);
+        int ok = 0;
+        mkdir(sDir, 0777);
+        if (WriteAll(sTmp)) {
+            if (rename(sTmp, sFile) == 0) ok = 1;
+            else {
+                remove(sFile);                  /* midia que nao sobrescreve no rename */
+                if (rename(sTmp, sFile) == 0) ok = 1;
+                else { ok = WriteAll(sFile); remove(sTmp); }   /* sem rename: grava direto */
+            }
+        } else ok = WriteAll(sFile);
+        Ps2Log("save: gravado %s (%s)", sFile, ok ? "ok" : "FALHOU");
+        sLastOk = ok;
+        sBusy = 0;
+    }
+}
+
+static int Flush(void)   /* assincrono: devolve 1 se a gravacao foi entregue a thread */
+{
+    if (sBusy) return 0;
+    if (sSema < 0) {
+        ee_sema_t sm = {0}; sm.init_count = 0; sm.max_count = 1;
+        sSema = CreateSema(&sm);
+        snprintf(sTmp, sizeof sTmp, "%s/fe8.tmp", sDir);
+        ee_thread_t t = {0};
+        t.func = SaveThread; t.stack = sWStack; t.stack_size = sizeof sWStack;
+        t.gp_reg = &_gp; t.initial_priority = 8;
+        int id = CreateThread(&t);
+        if (id < 0 || sSema < 0) { sSema = -1; Ps2Log("save: sem thread, gravacao sincrona"); memcpy(sOut, gGbaSram, SAVE_SIZE); mkdir(sDir, 0777); return WriteAll(sFile); }
+        StartThread(id, NULL);
+    }
+    memcpy(sOut, gGbaSram, SAVE_SIZE);
+    sBusy = 1;
+    SignalSema(sSema);
+    return 1;
+}
+
+/* 0 = grava assim que ficar estavel (padrao, assincrono); 1 = adia enquanto o mapa de batalha esta ativo */
+#define SAVE_DEFER_IN_MAP 0
+
 extern const char gProc_BMapMain[], ProcScr_SaveMenu[];
 extern void *Proc_Find(const void *);
-static int sForce;
+static int sForce, sGap;
 
 void Ps2Save_Tick(void)
 {
@@ -59,13 +113,16 @@ void Ps2Save_Tick(void)
     { static int t; if (++t == 600) gGbaSram[0x7000] ^= 1; }
 #endif
     if (!sOn || (++div & 7)) return;
+    if (sGap > 0) sGap--;
     if (memcmp(sShadow, gGbaSram, SAVE_SIZE)) { sDirty = 1; sQuiet = 0; memcpy(sShadow, gGbaSram, SAVE_SIZE); return; }
     if (sDirty && Proc_Find(ProcScr_SaveMenu)) sForce = 1;
     if (sDirty && ++sQuiet >= 4) {
-        if (!sForce && Proc_Find(gProc_BMapMain)) { sQuiet = 4; return; }   // em partida: adia
-        sForce = 0;
-        sDirty = 0;
-        if (!Flush()) sDirty = 1, sQuiet = -40;   // tenta de novo bem depois (~5 s)
+#if SAVE_DEFER_IN_MAP
+        if (!sForce && Proc_Find(gProc_BMapMain)) { sQuiet = 4; return; }
+#endif
+        if (sGap > 0 && !sForce) { sQuiet = 4; return; }   /* no minimo ~4 s entre gravacoes */
+        if (Flush()) { sDirty = 0; sForce = 0; sGap = 30; }
+        else sQuiet = 4;                                   /* thread ocupada: tenta no proximo tick */
     }
 }
 
