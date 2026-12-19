@@ -105,6 +105,12 @@ sub1("src/difficultymenu.c", "IsGameNotFirstChapter((struct PlaySt *)(uintptr_t)
 sub1("src/face.c", "void EndFaceById(int slot) {\n    EndFace(gFaces[slot]);", "void EndFaceById(int slot) {\n    if (gFaces[slot] != NULL) EndFace(gFaces[slot]);")
 sub1("src/worldmap_rm.c", "        proc = Proc_FindNext(&procIter);\n        if (proc->index == index)", "        proc = Proc_FindNext(&procIter);\n        if (proc != NULL && proc->index == index)")
 
+# --- Make6C_PromotionMain sem return: no GBA/ARM r0 sobrevive por acaso; no EE devolve lixo (pid errado na tela de classes + travamento) ---
+sub1("src/classchg-main.c", "struct ProcPromoMain *Make6C_PromotionMain(ProcPtr proc)\n{\n    Proc_StartBlocking(ProcScr_PromoMain, proc);", "struct ProcPromoMain *Make6C_PromotionMain(ProcPtr proc)\n{\n    return Proc_StartBlocking(ProcScr_PromoMain, proc);")
+
+# --- RemovePromoTraineeEventFace: gFaces[1..3] podem ser NULL (no GBA escreve em NULL+0x34, inofensivo; no EE e TLB miss) ---
+sub1("src/classchg-event.c", "        gFaces[0]->xPos = start + 4;\n        d->xPos = start + 4;\n        c->xPos = start + 4;\n        b->xPos = start + 4;", "        gFaces[0]->xPos = start + 4;\n        if (d) d->xPos = start + 4;\n        if (c) c->xPos = start + 4;\n        if (b) b->xPos = start + 4;")
+
 # --- AnimDelete(NULL): no GBA escreve na BIOS/IWRAM baixa (inofensivo); no PS2 e TLB miss ---
 sub1("src/animedrv.c", "void AnimDelete(struct Anim* anim)\n{\n    if (anim->pPrev == NULL)", "void AnimDelete(struct Anim* anim)\n{\n    if (anim == NULL) return;\n    if (anim->pPrev == NULL)")
 # --- AnimDelete do ultimo da lista: pNext == NULL escrevia em NULL+0x34 (inofensivo no GBA, TLB miss no PS2) ---
