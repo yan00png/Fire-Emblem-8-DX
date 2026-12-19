@@ -45,6 +45,13 @@ static int Flush(void)
     return n == SAVE_SIZE;
 }
 
+/* Durante a partida (mapa de batalha ativo) o port NAO grava o arquivo de save: as escritas
+   automaticas do jogo (estatisticas pos-batalha, etc.) ficam so na RAM e a gravacao acontece ao
+   sair do mapa (Suspend, fim do capitulo) ou quando o menu de save esta aberto. */
+extern const char gProc_BMapMain[], ProcScr_SaveMenu[];
+extern void *Proc_Find(const void *);
+static int sForce;
+
 void Ps2Save_Tick(void)
 {
     static int div;
@@ -53,7 +60,10 @@ void Ps2Save_Tick(void)
 #endif
     if (!sOn || (++div & 7)) return;
     if (memcmp(sShadow, gGbaSram, SAVE_SIZE)) { sDirty = 1; sQuiet = 0; memcpy(sShadow, gGbaSram, SAVE_SIZE); return; }
+    if (sDirty && Proc_Find(ProcScr_SaveMenu)) sForce = 1;
     if (sDirty && ++sQuiet >= 4) {
+        if (!sForce && Proc_Find(gProc_BMapMain)) { sQuiet = 4; return; }   // em partida: adia
+        sForce = 0;
         sDirty = 0;
         if (!Flush()) sDirty = 1, sQuiet = -40;   // tenta de novo bem depois (~5 s)
     }
